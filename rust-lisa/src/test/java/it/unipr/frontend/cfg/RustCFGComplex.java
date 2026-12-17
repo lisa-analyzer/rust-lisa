@@ -1,16 +1,16 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGComplex extends RustLiSATestExecutor {
 
 	@Test
-	public void testRectangle() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/rectangle", "rectangle.rs", conf);
+	public void testRectangle() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/rectangle", "rectangle.rs");
+		perform(conf);
 	}
 
 }

@@ -1,4 +1,42 @@
 {
   "warnings" : [ ],
-  "files" : [ "()_rust-testcases_cfg_rectangle_rectangle.rs.main().json", "rust-testcases_cfg_rectangle_rectangle.rs_Rect.new().json", "usize_Rect.area().json", "usize_Rect.perim().json" ]
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_cfg_rectangle_rectangle.rs.main()_cfg.graph.json", "report.json", "rust-testcases_cfg_rectangle_rectangle.rs_Rect.new()_cfg.graph.json", "usize_Rect.area()_cfg.graph.json", "usize_Rect.perim()_cfg.graph.json" ],
+  "info" : {
+    "cfgs" : "4",
+    "duration" : "7ms",
+    "end" : "2026-12-17T12:25:48.111+01:00",
+    "expressions" : "31",
+    "files" : "4",
+    "globals" : "2",
+    "members" : "4",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T12:25:48.104+01:00",
+    "statements" : "7",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "TopExecutionPolicy",
+    "outputs" : "JSONInputs, JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/cfg/rectangle"
+  }
 }

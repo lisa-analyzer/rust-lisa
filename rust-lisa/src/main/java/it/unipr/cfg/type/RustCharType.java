@@ -1,5 +1,6 @@
 package it.unipr.cfg.type;
 
+import it.unive.lisa.type.CharacterType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.Untyped;
@@ -12,7 +13,7 @@ import java.util.Set;
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustCharType implements RustType {
+public class RustCharType implements CharacterType, RustType {
 
 	private static final RustCharType INSTANCE = new RustCharType();
 

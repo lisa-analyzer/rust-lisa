@@ -5,7 +5,6 @@ import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.Untyped;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -135,8 +134,8 @@ public class RustPointerType implements PointerType, RustType {
 	}
 
 	@Override
-	public Set<Type> getInnerTypes() {
-		return Collections.singleton(innerType);
+	public Type getInnerType() {
+		return innerType;
 	}
 
 }

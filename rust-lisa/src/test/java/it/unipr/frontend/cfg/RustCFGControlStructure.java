@@ -1,39 +1,39 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGControlStructure extends RustLiSATestExecutor {
 
 	@Test
-	public void testLoop() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/loop", "loop.rs", conf);
+	public void testLoop() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/loop", "loop.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testWhile() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/while", "while.rs", conf);
+	public void testWhile() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/while", "while.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testFor() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/for", "for.rs", conf);
+	public void testFor() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/for", "for.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testNestedLoops() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/nested-loops", "nested-loops.rs", conf);
+	public void testNestedLoops() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/nested-loops", "nested-loops.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testEuclidianGCD() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/euclidian-gcd", "euclidian-gcd.rs", conf);
+	public void testEuclidianGCD() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/euclidian-gcd", "euclidian-gcd.rs");
+		perform(conf);
 	}
 }

@@ -1,27 +1,27 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGEmpty extends RustLiSATestExecutor {
 
 	@Test
-	public void testEmptyFunctions() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/empty-function", "empty-function.rs", conf);
+	public void testEmptyFunctions() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/empty-function", "empty-function.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testEmptyStatement() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/empty-statement", "empty-statement.rs", conf);
+	public void testEmptyStatement() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/empty-statement", "empty-statement.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testEmptyMethod() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/empty-method", "empty-method.rs", conf);
+	public void testEmptyMethod() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/empty-method", "empty-method.rs");
+		perform(conf);
 	}
 }

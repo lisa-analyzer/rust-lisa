@@ -1,46 +1,46 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGIf extends RustLiSATestExecutor {
 
 	@Test
-	public void testSimpleIf() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/simple-if", "simple-if.rs", conf);
+	public void testSimpleIf() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/simple-if", "simple-if.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testIfElse() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/if-else", "if-else.rs", conf);
+	public void testIfElse() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/if-else", "if-else.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testIfElseif() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/if-elseif", "if-elseif.rs", conf);
+	public void testIfElseif() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/if-elseif", "if-elseif.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testIfElseifElse() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/if-elseif-else", "if-elseif-else.rs", conf);
+	public void testIfElseifElse() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/if-elseif-else", "if-elseif-else.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testMultipleIf() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/multiple-if", "multiple-if.rs", conf);
+	public void testMultipleIf() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/multiple-if", "multiple-if.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testMoreThanOneIf() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/more-than-one-if", "more-than-one-if.rs", conf);
+	public void testMoreThanOneIf() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/more-than-one-if", "more-than-one-if.rs");
+		perform(conf);
 	}
 
 }

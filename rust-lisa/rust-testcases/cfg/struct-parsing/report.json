@@ -1,4 +1,42 @@
 {
   "warnings" : [ ],
-  "files" : [ "()_Number.zero().json", "()_rust-testcases_cfg_struct-parsing_struct-parsing.rs.main().json" ]
+  "notices" : [ ],
+  "files" : [ "()_Number.zero()_cfg.graph.json", "()_rust-testcases_cfg_struct-parsing_struct-parsing.rs.main()_cfg.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "2",
+    "duration" : "2ms",
+    "end" : "2026-12-17T12:25:48.921+01:00",
+    "expressions" : "15",
+    "files" : "2",
+    "globals" : "1",
+    "members" : "2",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T12:25:48.919+01:00",
+    "statements" : "8",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "TopExecutionPolicy",
+    "outputs" : "JSONInputs, JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/cfg/struct-parsing"
+  }
 }

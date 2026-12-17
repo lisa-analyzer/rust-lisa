@@ -147,7 +147,6 @@ public class RustCFG extends CFG {
 				getEntrypoints().remove(onlyNode);
 
 				addEdge(new SequentialEdge(noOp, onlyNode));
-				getAllExitpoints().add(onlyNode);
 			}
 
 			List<Pair<Statement, Return>> toSwitchList = new ArrayList<>();
