@@ -29,9 +29,8 @@ public class RustLiSA {
 	public static void main(String[] args) throws AnalysisException, IOException {
 		Program program = RustFrontend.processFile(args[0]);
 
-		// monolithic heap, intervals and inferred types, with the RTA call
-		// graph
-		// and the modular worst-case interprocedural analysis
+		// monolithic heap, intervals and inferred types, with the RTA
+		// call graph and the modular worst-case interprocedural analysis
 		DefaultConfiguration conf = new DefaultConfiguration();
 		conf.analysis = DefaultConfiguration.defaultAbstractDomain();
 		conf.outputs.add(new JSONReportDumper());
