@@ -1,6 +1,6 @@
 package it.unipr.cfg.expression.comparison;
 
-import it.unipr.cfg.type.RustBooleanType;
+import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -14,11 +14,12 @@ import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.value.Constant;
 import it.unive.lisa.symbolic.value.operator.binary.LogicalAnd;
 import it.unive.lisa.type.Type;
 
 /**
- * Rust and expression (e.g., x && y).
+ * Rust and expression (e.g., {@code x && y}).
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
@@ -48,16 +49,25 @@ public class RustAndExpression extends BinaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
+		// true && right is right (e.g., in the guard of an arm of a match
+		// whose pattern matches any value, followed by a condition): the
+		// constant true is not decided by the domains, that would not refine
+		// the state on the false branch
+		if (left instanceof Constant && Boolean.TRUE.equals(((Constant) left).getValue()))
+			return analysis.smallStepSemantics(state, right, this);
+
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
-			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this))
+			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this)) {
 				if (leftType.canBeAssignedTo(rightType) && rightType.canBeAssignedTo(leftType))
 					result = result
 							.lub(analysis.smallStepSemantics(state,
 									new it.unive.lisa.symbolic.value.BinaryExpression(getStaticType(),
 											left, right, LogicalAnd.INSTANCE, getLocation()),
 									this));
+			}
+
 		return result;
 	}
 

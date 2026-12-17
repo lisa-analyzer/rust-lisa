@@ -1,13 +1,23 @@
 package it.unipr.cfg.expression.literal.enums;
 
-import it.unipr.cfg.expression.RustMultipleExpression;
+import it.unipr.cfg.expression.literal.RustTupleLiteral;
+import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.type.composite.RustTupleType;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
 import it.unipr.cfg.type.composite.enums.RustEnumVariant;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.AnalysisState;
+import it.unive.lisa.analysis.SemanticException;
+import it.unive.lisa.analysis.StatementStore;
+import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.Expression;
+import it.unive.lisa.program.cfg.statement.NaryExpression;
 import it.unive.lisa.type.Type;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -16,12 +26,12 @@ import java.util.List;
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustEnumTupleLiteral extends RustEnumLiteral<RustMultipleExpression> {
+public class RustEnumTupleLiteral extends RustEnumLiteral<NaryExpression> {
 
 	private String variantName;
 
 	/**
-	 * Build the enum struct literal.
+	 * Build the enum tuple literal.
 	 * 
 	 * @param cfg         the {@link CFG} where this literal lies
 	 * @param location    the location where this literal is defined
@@ -31,9 +41,9 @@ public class RustEnumTupleLiteral extends RustEnumLiteral<RustMultipleExpression
 	 * @param variantName the name of this variant
 	 * @param enumType    the enum type of this literal
 	 */
-	public RustEnumTupleLiteral(CFG cfg, CodeLocation location, RustMultipleExpression expressions, String variantName,
+	public RustEnumTupleLiteral(CFG cfg, CodeLocation location, Expression[] expressions, String variantName,
 			RustEnumType enumType) {
-		super(cfg, location, expressions, enumType);
+		super(cfg, location, new RustMultipleExpression(cfg, location, expressions), enumType);
 		this.variantName = variantName;
 	}
 
@@ -54,5 +64,44 @@ public class RustEnumTupleLiteral extends RustEnumLiteral<RustMultipleExpression
 			return true;
 		}
 		return false;
+	}
+
+	@Override
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemantics(
+			AnalysisState<A> entryState,
+			InterproceduralAnalysis<A, D> interprocedural,
+			StatementStore<A> expressions)
+			throws SemanticException {
+
+		// Find a collection of valid tuples inside the unit
+		RustEnumUnit unit = RustEnumType.get(getStaticType().toString()).getUnit();
+		Collection<RustEnumVariant> validTuples = new HashSet<>();
+		for (RustEnumVariant variant : unit.getVariants()) {
+			if (variant instanceof RustTupleType) {
+				RustTupleType candidate = (RustTupleType) variant;
+
+				// Check that each type in the expression canBeAssignedTo the
+				// corresponding type in the tuple
+				for (int i = 0; i < candidate.getTypes().size(); ++i) {
+					Type t = candidate.getTypes().get(i);
+					Expression expr = getValue().getSubExpressions()[i];
+					if (!(expr.getStaticType().canBeAssignedTo(t)))
+						validTuples.add(candidate);
+				}
+			}
+		}
+
+		RustMultipleExpression inner = (RustMultipleExpression) getValue();
+		AnalysisState<A> result = entryState.lub(inner.forwardSemantics(entryState, interprocedural, expressions));
+		for (RustEnumVariant tuple : validTuples) {
+			AnalysisState<A> tupleState = RustTupleLiteral.semantic(getLocation(), this,
+					(RustTupleType) tuple, interprocedural, entryState,
+					getValue().getSubExpressions(), inner.getSymbolicExpression(),
+					expressions);
+
+			result = result.lub(tupleState);
+		}
+
+		return result;
 	}
 }

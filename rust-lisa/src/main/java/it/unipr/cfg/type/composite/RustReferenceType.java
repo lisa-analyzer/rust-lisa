@@ -1,13 +1,10 @@
 package it.unipr.cfg.type.composite;
 
-import it.unipr.cfg.type.RustType;
-import it.unive.lisa.type.PointerType;
+import it.unipr.cfg.type.primitive.RustType;
+import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
-import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.Untyped;
-import java.util.Collections;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Builds the Rust reference type.
@@ -15,9 +12,8 @@ import java.util.Set;
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustReferenceType implements PointerType, RustType {
+public class RustReferenceType extends ReferenceType implements RustType {
 
-	private final Type innerType;
 	private final boolean mutable;
 
 	/**
@@ -28,36 +24,20 @@ public class RustReferenceType implements PointerType, RustType {
 	 * @param mutable   the mutability of the reference
 	 */
 	public RustReferenceType(Type innerType, boolean mutable) {
-		this.innerType = Objects.requireNonNull(innerType);
+		super(innerType);
 		this.mutable = mutable;
 	}
 
 	@Override
-	public boolean canBeAssignedTo(Type other) {
-		return other instanceof PointerType;
-	}
-
-	@Override
-	public Type commonSupertype(Type other) {
-		return equals(other) ? this : Untyped.INSTANCE;
-	}
-
-	@Override
-	public Set<Type> allInstances(TypeSystem types) {
-		return Collections.singleton(this);
-	}
-
-	@Override
-	public Type getInnerType() {
-		return innerType;
+	public String toString() {
+		return "&" + (mutable ? "mut" : "") + getInnerType();
 	}
 
 	@Override
 	public int hashCode() {
 		final int prime = 31;
-		int result = 1;
-
-		result = prime * result + ((innerType == null) ? 0 : innerType.hashCode());
+		int result = super.hashCode();
+		result = prime * result + Objects.hash(mutable);
 		return result;
 	}
 
@@ -65,25 +45,42 @@ public class RustReferenceType implements PointerType, RustType {
 	public boolean equals(Object obj) {
 		if (this == obj)
 			return true;
-		if (!(obj instanceof RustReferenceType))
+		if (!super.equals(obj))
+			return false;
+		if (getClass() != obj.getClass())
 			return false;
 		RustReferenceType other = (RustReferenceType) obj;
-
-		if (innerType == null) {
-			if (other.innerType != null)
-				return false;
-		} else if (!innerType.equals(other.innerType))
-			return false;
-
-		if (mutable != other.mutable)
-			return false;
-
-		return true;
+		return mutable == other.mutable;
 	}
 
 	@Override
-	public String toString() {
-		return "&" + (mutable ? "mut" : "") + innerType;
+	public boolean canBeAssignedTo(Type other) {
+		if (other instanceof Untyped)
+			return true;
+
+		if (!(other instanceof RustReferenceType))
+			return false;
+
+		ReferenceType o = (RustReferenceType) other;
+
+		return getInnerType().canBeAssignedTo(o.getInnerType());
 	}
 
+	@Override
+	public Type commonSupertype(Type other) {
+		if (other instanceof Untyped)
+			return Untyped.INSTANCE;
+
+		if (!(other instanceof RustReferenceType))
+			return Untyped.INSTANCE;
+
+		ReferenceType o = (RustReferenceType) other;
+
+		return getInnerType().canBeAssignedTo(o.getInnerType()) ? this : Untyped.INSTANCE;
+	}
+
+	@Override
+	public boolean isCopiable() {
+		return true;
+	}
 }

@@ -1,9 +1,12 @@
 package it.unipr.frontend;
 
 import it.unipr.cfg.type.composite.RustArrayType;
+import it.unipr.cfg.type.composite.RustForeignType;
 import it.unipr.cfg.type.composite.RustStructType;
+import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.composite.RustTupleType;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
+import it.unipr.cfg.type.primitive.RustPointerType;
 import it.unive.lisa.AnalysisExecutionException;
 import it.unive.lisa.program.Program;
 import it.unive.lisa.util.testing.AnalysisTestExecutor;
@@ -33,6 +36,9 @@ public abstract class RustLiSATestExecutor extends AnalysisTestExecutor {
 		RustArrayType.clearAll();
 		RustTupleType.clearAll();
 		RustEnumType.clearAll();
+		RustTraitType.clearAll();
+		RustPointerType.clearAll();
+		RustForeignType.clearAll();
 	}
 
 	@Override

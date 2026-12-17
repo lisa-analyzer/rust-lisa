@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_interprocedural_geometry_geometry.rs.main().graph.json", "i32_Circle.area(&Circle_self)_-522915609.graph.json", "i32_Circle.perimeter(Circle_self)_-522910649.graph.json", "i32_Circle.perimeter(Circle_self)_-522910773.graph.json", "i32_Rectangle.perimeter(Rectangle_self)_-522910649.graph.json", "i32_Square.perimeter(Square_self)_-522910649.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "8",
+    "duration" : "2s 20ms",
+    "end" : "2026-12-17T18:42:32.722+01:00",
+    "expressions" : "76",
+    "files" : "6",
+    "globals" : "10",
+    "members" : "8",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T18:42:30.702+01:00",
+    "statements" : "15",
+    "units" : "4",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/geometry"
+  }
+}

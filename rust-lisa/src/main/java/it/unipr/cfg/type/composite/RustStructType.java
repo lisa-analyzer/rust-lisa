@@ -1,10 +1,11 @@
 package it.unipr.cfg.type.composite;
 
-import it.unipr.cfg.type.RustType;
 import it.unipr.cfg.type.composite.enums.RustEnumVariant;
+import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.program.CompilationUnit;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
+import it.unive.lisa.type.InMemoryType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.UnitType;
@@ -14,6 +15,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Builds the Rust struct type.
@@ -21,7 +23,7 @@ import java.util.Set;
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustStructType implements UnitType, RustType, RustEnumVariant {
+public class RustStructType implements UnitType, RustType, RustEnumVariant, InMemoryType {
 
 	private static final Map<String, RustStructType> INSTANCES = new HashMap<>();
 
@@ -88,6 +90,7 @@ public class RustStructType implements UnitType, RustType, RustEnumVariant {
 
 	private final String name;
 	private final CompilationUnit unit;
+	private boolean copiable = false;
 
 	/**
 	 * Builds the struct type.
@@ -103,19 +106,29 @@ public class RustStructType implements UnitType, RustType, RustEnumVariant {
 
 	@Override
 	public boolean canBeAssignedTo(Type other) {
+		Collection<RustTraitType> ancestors = getUnit().getImmediateAncestors().stream()
+				.map(t -> RustTraitType.get(t.getName())).collect(Collectors.toSet());
+
 		if (other instanceof RustStructType) {
 			RustStructType o = (RustStructType) other;
 			return (name.equals(o.name) && unit.equals(o.unit));
+		} else if (ancestors.contains(other)) {
+			return true;
 		}
 		return other instanceof Untyped;
 	}
 
 	@Override
 	public Type commonSupertype(Type other) {
+		Collection<RustTraitType> ancestors = getUnit().getImmediateAncestors().stream()
+				.map(t -> RustTraitType.get(t.getName())).collect(Collectors.toSet());
+
 		if (other instanceof RustStructType) {
 			RustStructType o = (RustStructType) other;
 			if (name.equals(o.name) && unit.equals(o.unit))
 				return o;
+		} else if (ancestors.contains(other)) {
+			return other;
 		}
 		return Untyped.INSTANCE;
 	}
@@ -179,4 +192,17 @@ public class RustStructType implements UnitType, RustType, RustEnumVariant {
 		return null;
 	}
 
+	/**
+	 * Sets if the type is copiable or not.
+	 * 
+	 * @param copiable if the type is copiable
+	 */
+	public void setCopiable(boolean copiable) {
+		this.copiable = copiable;
+	}
+
+	@Override
+	public boolean isCopiable() {
+		return copiable;
+	}
 }

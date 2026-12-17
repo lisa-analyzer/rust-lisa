@@ -49,3 +49,6 @@ diagrams/
 rust-outputs/
 output/
 /bin/
+
+# Standalone execution
+output/

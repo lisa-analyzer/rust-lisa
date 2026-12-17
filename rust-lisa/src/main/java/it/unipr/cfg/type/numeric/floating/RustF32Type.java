@@ -1,6 +1,6 @@
 package it.unipr.cfg.type.numeric.floating;
 
-import it.unipr.cfg.type.RustType;
+import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.type.NumericType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
@@ -19,20 +19,11 @@ public class RustF32Type implements NumericType, RustType {
 	private static final RustF32Type INSTANCE = new RustF32Type();
 
 	/**
-	 * Yields the singleton instance based on mutability.
+	 * Yields the singleton instance.
 	 * 
-	 * @return the correct instance based on the type mutability
+	 * @return the singleton instance
 	 */
 	public static RustF32Type getInstance() {
-		return INSTANCE;
-	}
-
-	/**
-	 * Yields all instances of this type.
-	 * 
-	 * @return the correct instance based on the type mutability
-	 */
-	public static RustF32Type all() {
 		return INSTANCE;
 	}
 
@@ -50,7 +41,10 @@ public class RustF32Type implements NumericType, RustType {
 		// https://doc.rust-lang.org/rust-by-example/types/cast.html
 		if (other instanceof RustF32Type)
 			return other;
-		return Untyped.INSTANCE;
+		else if (other instanceof RustUnconstrainedFloat)
+			return this;
+		else
+			return Untyped.INSTANCE;
 	}
 
 	@Override
@@ -80,7 +74,7 @@ public class RustF32Type implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustF32Type.class.getName().hashCode();
 	}
 
 	@Override
@@ -88,4 +82,8 @@ public class RustF32Type implements NumericType, RustType {
 		return "f32";
 	}
 
+	@Override
+	public boolean isCopiable() {
+		return true;
+	}
 }

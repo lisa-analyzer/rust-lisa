@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_Point.move_up(&Point_self)_-697497903.graph.json", "()_rust-testcases_interprocedural_struct-references_struct-references.rs.main().graph.json", "()_rust-testcases_interprocedural_struct-references_struct-references.rs.move_right(&mutPoint_p)_-697491207.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "3",
+    "duration" : "7ms",
+    "end" : "2026-12-17T18:42:32.766+01:00",
+    "expressions" : "23",
+    "files" : "3",
+    "globals" : "2",
+    "members" : "3",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T18:42:32.759+01:00",
+    "statements" : "10",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/struct-references"
+  }
+}

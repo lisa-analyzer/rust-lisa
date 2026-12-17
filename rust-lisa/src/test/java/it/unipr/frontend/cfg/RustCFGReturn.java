@@ -25,4 +25,9 @@ public class RustCFGReturn extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testUnreachable() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/unreachable", "unreachable.rs");
+		perform(conf);
+	}
 }

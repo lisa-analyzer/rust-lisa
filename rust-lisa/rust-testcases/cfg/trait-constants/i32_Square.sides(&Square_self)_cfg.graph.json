@@ -1,0 +1,1 @@
+{"name":"i32 Square::sides(&Square self)","description":null,"nodes":[{"id":0,"subNodes":[1],"text":"return 4"},{"id":1,"text":"4"}],"edges":[],"descriptions":[]}

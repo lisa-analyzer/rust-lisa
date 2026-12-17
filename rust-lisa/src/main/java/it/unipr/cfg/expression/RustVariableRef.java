@@ -1,5 +1,14 @@
 package it.unipr.cfg.expression;
 
+import it.unipr.cfg.program.cfg.RustCFG;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.AnalysisState;
+import it.unive.lisa.analysis.SemanticException;
+import it.unive.lisa.analysis.StatementStore;
+import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.heap.allocations.AllocationSite;
+import it.unive.lisa.lattices.heap.allocations.HeapAllocationSite;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.VariableRef;
@@ -87,6 +96,48 @@ public class RustVariableRef extends VariableRef {
 	 */
 	public boolean isMutable() {
 		return mutable;
+	}
+
+	/**
+	 * Yields the memory cell storing a local variable whose address is taken
+	 * (see {@link RustCFG#isBorrowed(String)}). There is one cell for each
+	 * variable name of each cfg, and cells are strong: Rust forbids references
+	 * to a local variable that outlive it.
+	 * 
+	 * @param cfg      the cfg the variable belongs to
+	 * @param name     the name of the variable
+	 * @param type     the static type of the variable
+	 * @param location the location where the cell is accessed
+	 * 
+	 * @return the memory cell of the variable
+	 */
+	public static AllocationSite cellOf(CFG cfg, String name, Type type, CodeLocation location) {
+		// a heap allocation site, as LiSA's heap domains copy stack
+		// allocation sites when they are assigned (value semantics), while
+		// references to the cell must be aliases
+		return new HeapAllocationSite(type, cfg.getDescriptor().getFullName() + "::" + name, false, location);
+	}
+
+	/**
+	 * Yields whether the address of the referenced variable is taken in its
+	 * cfg, that is, whether the variable is stored in a memory cell.
+	 * 
+	 * @return {@code true} if the variable is stored in a memory cell
+	 */
+	public boolean isBorrowed() {
+		return getCFG() instanceof RustCFG && ((RustCFG) getCFG()).isBorrowed(getName());
+	}
+
+	@Override
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemantics(
+			AnalysisState<A> entryState,
+			InterproceduralAnalysis<A, D> interprocedural,
+			StatementStore<A> expressions)
+			throws SemanticException {
+		if (!isBorrowed())
+			return super.forwardSemantics(entryState, interprocedural, expressions);
+		AllocationSite cell = cellOf(getCFG(), getName(), getStaticType(), getLocation());
+		return interprocedural.getAnalysis().smallStepSemantics(entryState, cell, this);
 	}
 
 	@Override

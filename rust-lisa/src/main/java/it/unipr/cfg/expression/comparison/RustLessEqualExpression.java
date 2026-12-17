@@ -1,6 +1,8 @@
 package it.unipr.cfg.expression.comparison;
 
-import it.unipr.cfg.type.RustBooleanType;
+import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
+import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
+import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -18,7 +20,7 @@ import it.unive.lisa.symbolic.value.operator.binary.ComparisonLe;
 import it.unive.lisa.type.Type;
 
 /**
- * Rust less-equal expression (e.g., x <= y).
+ * Rust less-equal expression (e.g., {@code x <= y}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
@@ -50,13 +52,19 @@ public class RustLessEqualExpression extends BinaryExpression {
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
-			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this))
-				if (leftType.canBeAssignedTo(rightType) && rightType.canBeAssignedTo(leftType))
+			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this)) {
+				Type correctType = leftType;
+				if (rightType.isNumericType()
+						&& ((leftType instanceof RustUnconstrainedInt) || (leftType instanceof RustUnconstrainedFloat)))
+					correctType = rightType;
+
+				if (leftType.canBeAssignedTo(correctType) && rightType.canBeAssignedTo(correctType))
 					result = result
 							.lub(analysis.smallStepSemantics(state,
 									new it.unive.lisa.symbolic.value.BinaryExpression(getStaticType(),
 											left, right, ComparisonLe.INSTANCE, getLocation()),
 									this));
+			}
 
 		return result;
 	}

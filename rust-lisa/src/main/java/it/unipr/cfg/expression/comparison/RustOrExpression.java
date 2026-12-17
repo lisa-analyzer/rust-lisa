@@ -1,6 +1,6 @@
 package it.unipr.cfg.expression.comparison;
 
-import it.unipr.cfg.type.RustBooleanType;
+import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -51,13 +51,14 @@ public class RustOrExpression extends BinaryExpression {
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
-			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this))
+			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this)) {
 				if (leftType.canBeAssignedTo(rightType) && rightType.canBeAssignedTo(leftType))
 					result = result
 							.lub(analysis.smallStepSemantics(state,
 									new it.unive.lisa.symbolic.value.BinaryExpression(getStaticType(),
 											left, right, LogicalOr.INSTANCE, getLocation()),
 									this));
+			}
 		return result;
 	}
 

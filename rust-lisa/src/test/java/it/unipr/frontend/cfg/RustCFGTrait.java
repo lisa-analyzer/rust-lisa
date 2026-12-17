@@ -24,4 +24,10 @@ public class RustCFGTrait extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.cfg("cfg/trait", "trait.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testTraitConstants() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/trait-constants", "trait-constants.rs");
+		perform(conf);
+	}
 }

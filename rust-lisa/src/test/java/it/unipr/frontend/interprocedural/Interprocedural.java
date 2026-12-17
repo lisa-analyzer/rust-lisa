@@ -1,0 +1,87 @@
+package it.unipr.frontend.interprocedural;
+
+import it.unipr.frontend.RustLiSATestExecutor;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.DefaultConfiguration;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
+
+public class Interprocedural extends RustLiSATestExecutor {
+
+	@Test
+	public void testSum() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/sum", "sum.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testRectangle() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/rectangle", "rectangle.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testGeometry() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/geometry", "geometry.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testBookMethods() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/book-methods", "book-methods.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testParameterPassage() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/parameter-passage",
+				"parameter-passage.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testBookEnums() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/book-enums", "book-enums.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testPaper1() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/paper1", "paper1.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testPaper2() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/paper2", "paper2.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testPaper3() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/paper3", "paper3.rs");
+		conf.interproceduralAnalysis = DefaultConfiguration.defaultInterproceduralAnalysis();
+		perform(conf);
+	}
+
+	@Test
+	public void testMutReferenceParameter() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/mut-reference-parameter",
+				"mut-reference-parameter.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testStructReferences() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/struct-references",
+				"struct-references.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testFieldReferences() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/field-references",
+				"field-references.rs");
+		perform(conf);
+	}
+}
