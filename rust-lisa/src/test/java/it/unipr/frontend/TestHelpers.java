@@ -1,7 +1,7 @@
 package it.unipr.frontend;
 
+import it.unipr.analysis.heap.RustPointBasedHeap;
 import it.unive.lisa.DefaultConfiguration;
-import it.unive.lisa.analysis.heap.pointbased.FieldSensitivePointBasedHeap;
 import it.unive.lisa.interprocedural.ReturnTopPolicy;
 import it.unive.lisa.interprocedural.context.ContextBasedAnalysis;
 import it.unive.lisa.outputs.JSONInputs;
@@ -41,7 +41,7 @@ public class TestHelpers {
 	public static TestConfiguration analysis(String testDir, String programFile) {
 		TestConfiguration conf = createConfiguration(testDir, programFile);
 		conf.analysis = DefaultConfiguration.simpleDomain(
-				new FieldSensitivePointBasedHeap(),
+				new RustPointBasedHeap(),
 				DefaultConfiguration.defaultValueDomain(),
 				DefaultConfiguration.defaultTypeDomain());
 		return conf;

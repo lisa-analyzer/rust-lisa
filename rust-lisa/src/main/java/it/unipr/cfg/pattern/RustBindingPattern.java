@@ -1,9 +1,9 @@
 package it.unipr.cfg.pattern;
 
 import it.unipr.cfg.expression.RustVariableRef;
+import it.unipr.cfg.expression.unary.RustRefExpression;
 import it.unipr.cfg.program.cfg.RustCFG;
 import it.unipr.cfg.statement.assignment.RustLetAssignment;
-import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -14,13 +14,7 @@ import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
-import it.unive.lisa.symbolic.heap.AccessChild;
-import it.unive.lisa.symbolic.heap.HeapDereference;
-import it.unive.lisa.symbolic.heap.HeapReference;
-import it.unive.lisa.symbolic.value.MemoryPointer;
 import it.unive.lisa.symbolic.value.Variable;
-import it.unive.lisa.type.Type;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -99,39 +93,18 @@ public class RustBindingPattern extends RustPattern {
 			Analysis<A, D> analysis,
 			ProgramPoint pp)
 			throws SemanticException {
-		AnalysisState<A> bound = state.bottomExecution();
-		for (SymbolicExpression v : bindable(state, value, analysis, pp))
-			bound = bound.lub(bind(state, v, analysis, pp));
+		AnalysisState<A> bound;
+		if (byReference) {
+			AnalysisState<A> references = RustRefExpression.reference(analysis, state, value, mutable, pp);
+			bound = state.bottomExecution();
+			for (SymbolicExpression reference : references.getExecutionExpressions())
+				bound = bound.lub(bind(references, reference, analysis, pp));
+		} else
+			bound = bind(state, value, analysis, pp);
 
 		if (subPattern == null)
 			return analysis.smallStepSemantics(bound, always(pp.getLocation()), pp);
 		return subPattern.match(bound, value, analysis, pp);
-	}
-
-	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> List<SymbolicExpression> bindable(
-			AnalysisState<A> state,
-			SymbolicExpression value,
-			Analysis<A, D> analysis,
-			ProgramPoint pp)
-			throws SemanticException {
-		if (!byReference)
-			return List.of(value);
-
-		// as in RustRefExpression
-		CodeLocation location = pp.getLocation();
-		List<SymbolicExpression> result = new ArrayList<>();
-		for (Type type : analysis.getRuntimeTypesOf(state, value, pp)) {
-			RustReferenceType refType = new RustReferenceType(type, mutable);
-			if (value instanceof AllocationSite)
-				result.add(new MemoryPointer(refType, (AllocationSite) value, location));
-			else if (value instanceof AccessChild || value instanceof HeapDereference)
-				result.add(new HeapReference(refType, value, location));
-			else
-				// TODO the value is not stored in memory (e.g., a variable
-				// that is never borrowed): the variable is bound to the value
-				result.add(value);
-		}
-		return result;
 	}
 
 	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> bind(

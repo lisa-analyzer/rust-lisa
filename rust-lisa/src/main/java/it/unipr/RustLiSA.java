@@ -1,10 +1,10 @@
 package it.unipr;
 
+import it.unipr.analysis.heap.RustPointBasedHeap;
 import it.unipr.frontend.RustFrontend;
 import it.unive.lisa.AnalysisException;
 import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.LiSA;
-import it.unive.lisa.analysis.heap.pointbased.FieldSensitivePointBasedHeap;
 import it.unive.lisa.interprocedural.ReturnTopPolicy;
 import it.unive.lisa.outputs.HtmlResults;
 import it.unive.lisa.outputs.JSONReportDumper;
@@ -37,7 +37,7 @@ public class RustLiSA {
 		// unknown value
 		DefaultConfiguration conf = new DefaultConfiguration();
 		conf.analysis = DefaultConfiguration.simpleDomain(
-				new FieldSensitivePointBasedHeap(),
+				new RustPointBasedHeap(),
 				DefaultConfiguration.defaultValueDomain(),
 				DefaultConfiguration.defaultTypeDomain());
 		conf.openCallPolicy = ReturnTopPolicy.INSTANCE;

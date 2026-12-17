@@ -77,4 +77,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"struct-references.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testFieldReferences() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/field-references",
+				"field-references.rs");
+		perform(conf);
+	}
 }
