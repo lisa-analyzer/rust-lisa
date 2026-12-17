@@ -12,4 +12,10 @@ public class RustLoops extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/for-loops", "for-loops.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testBreakContinue() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/break-continue", "break-continue.rs");
+		perform(conf);
+	}
 }

@@ -56,6 +56,8 @@ import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.program.unit.RustTraitUnit;
 import it.unipr.cfg.statement.assignment.RustAssignment;
 import it.unipr.cfg.statement.assignment.RustLetAssignment;
+import it.unipr.cfg.statement.controlflow.RustBreak;
+import it.unipr.cfg.statement.controlflow.RustContinue;
 import it.unipr.cfg.statement.unsafe.RustUnsafeEnterStatement;
 import it.unipr.cfg.statement.unsafe.RustUnsafeExitStatement;
 import it.unipr.cfg.type.composite.RustArrayType;
@@ -109,6 +111,7 @@ import it.unive.lisa.program.cfg.statement.literal.NullLiteral;
 import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
+import it.unive.lisa.util.frontend.ControlFlowTracker;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -154,6 +157,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * each loop its own iterator variable
 	 */
 	private int iterators = 0;
+
+	/**
+	 * The {@code break}s and {@code continue}s found in the loops being built,
+	 * the innermost loop on top
+	 */
+	private final Deque<ControlFlowTracker> loops = new LinkedList<>();
 
 	/**
 	 * Current control-flow graph to which code members should be added.
@@ -1571,6 +1580,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		if (ctx.expr() != null) {
 			Expression expr = visitExpr(ctx.expr());
+
+			// break and continue end the block without yielding a value
+			if (expr.breaksControlFlow() || expr.continuesControlFlow()) {
+				currentCfg.addNode(expr);
+				if (entryStmt == null)
+					return Pair.of(expr, expr);
+				currentCfg.addEdge(new SequentialEdge(lastStmt, expr));
+				return Pair.of(entryStmt, expr);
+			}
 			RustReturnKeeper ret = new RustReturnKeeper(currentCfg, locationOf(ctx, filePath), expr);
 
 			currentCfg.addNode(ret);
@@ -1612,6 +1630,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		// This expr is the one of return from a function
 		if (ctx.expr() != null) {
 			Expression expr = visitExpr(ctx.expr());
+
+			// break and continue end the block without yielding a value
+			if (expr.breaksControlFlow() || expr.continuesControlFlow()) {
+				currentCfg.addNode(expr);
+				if (entryStmt == null)
+					return Pair.of(expr, expr);
+				currentCfg.addEdge(new SequentialEdge(lastStmt, expr));
+				return Pair.of(entryStmt, expr);
+			}
 
 			RustReturnKeeper ret;
 			if (expr instanceof RustReturnKeeper)
@@ -1733,8 +1760,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		Statement firstStmt = null;
 		Statement lastStmt = null;
 
-		// TODO Figure out what to do with the loop label
-		Object loop_label = null;
+		String loop_label = null;
 		if (ctx.loop_label() != null) {
 			loop_label = visitLoop_label(ctx.loop_label());
 		}
@@ -1909,6 +1935,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			}
 		} else if ((loop_label == null && ctx.children.get(0).getText().equals("loop"))
 				|| ctx.children.get(1).getText().equals("loop")) {
+			loops.push(new ControlFlowTracker());
 			Pair<Statement, Statement> stmt = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
 			RustBoolean guard = new RustBoolean(currentCfg, locationOf(ctx, filePath), true);
@@ -1918,9 +1945,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			NoOp noOp = new NoOp(currentCfg, locationOf(ctx, filePath));
 			currentCfg.addNode(noOp);
 
+			// the guard is always true: a loop is exited only through a break,
+			// hence the statements following it are unreachable if it has none
 			currentCfg.addEdge(new TrueEdge(guard, stmt.getLeft()));
-			currentCfg.addEdge(new FalseEdge(guard, noOp));
 			currentCfg.addEdge(new SequentialEdge(stmt.getRight(), guard));
+			exitLoop(guard, noOp, guard, loop_label);
 
 			firstStmt = guard;
 			lastStmt = noOp;
@@ -1931,6 +1960,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			currentCfg.addNode(guard);
 			currentCfg.addLoopCondition(guard);
 
+			loops.push(new ControlFlowTracker());
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
 			NoOp noOp = new NoOp(currentCfg, locationOf(ctx, filePath));
@@ -1940,6 +1970,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			currentCfg.addEdge(new TrueEdge(guard, body.getLeft()));
 			currentCfg.addEdge(new FalseEdge(guard, noOp));
 			currentCfg.addEdge(new SequentialEdge(body.getRight(), guard));
+			exitLoop(guard, noOp, guard, loop_label);
 			lastStmt = noOp;
 
 		} else if ((loop_label == null && ctx.children.get(0).getText().equals("for"))
@@ -1971,6 +2002,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			CodeLocation inLocation = new SourceCodeLocation(filePath, getLine(in), getCol(in));
 
 			Expression range = visitExpr_no_struct(ctx.expr_no_struct());
+			loops.push(new ControlFlowTracker());
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
 			Expression freshAssignment = new RustLetAssignment(currentCfg, iterableLocation,
@@ -2009,6 +2041,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 			currentCfg.addEdge(new SequentialEdge(body.getRight(), increment));
 			currentCfg.addEdge(new SequentialEdge(increment, guard));
+			exitLoop(guard, noOp, increment, loop_label);
 
 			firstStmt = freshAssignment;
 			lastStmt = noOp;
@@ -2065,9 +2098,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	@Override
-	public Object visitLoop_label(Loop_labelContext ctx) {
-		// TODO Auto-generated method stub
-		return null;
+	public String visitLoop_label(Loop_labelContext ctx) {
+		return ctx.Lifetime().getText();
 	}
 
 	@Override
@@ -2239,6 +2271,16 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				returnValue = visitExpr(ctx.expr(0));
 
 			return new RustReturnKeeper(currentCfg, locationOf(ctx, filePath), returnValue);
+		} else if (ctx.getChild(0).getText().equals("break")) {
+			Lifetime_or_exprContext target = ctx.lifetime_or_expr();
+			// TODO break with a value, that is the value of a loop expression
+			if (target != null && target.Lifetime() == null)
+				throw new UnsupportedOperationException("Break with a value is not supported: " + ctx.getText());
+			String label = target == null ? null : target.Lifetime().getText();
+			return jump(new RustBreak(currentCfg, locationOf(ctx, filePath), label), label);
+		} else if (ctx.getChild(0).getText().equals("continue")) {
+			String label = ctx.Lifetime() == null ? null : ctx.Lifetime().getText();
+			return jump(new RustContinue(currentCfg, locationOf(ctx, filePath), label), label);
 		} else if (ctx.blocky_expr() != null) {
 			// TODO watch out for expression and statements
 			// return visitBlocky_expr(ctx.blocky_expr());
@@ -2346,6 +2388,44 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return visitIdent(ctx.ident());
 		else
 			return new RustInteger(currentCfg, locationOf(ctx, filePath), Integer.parseInt(ctx.getText()));
+	}
+
+	/**
+	 * Registers a {@code break} or a {@code continue} in the innermost loop
+	 * being built: its outgoing edge is set when the loop is built.
+	 * 
+	 * @param jump  the {@code break} or {@code continue}
+	 * @param label the label of its loop, or {@code null} for the innermost one
+	 * 
+	 * @return {@code jump}
+	 */
+	private Expression jump(Expression jump, String label) {
+		if (loops.isEmpty())
+			throw new UnsupportedOperationException(jump + " outside of a loop at " + jump.getLocation());
+		loops.peek().addModifier(jump, label);
+		return jump;
+	}
+
+	/**
+	 * Connects the {@code break}s and {@code continue}s of the innermost loop
+	 * being built to its targets, once its edges are all in place. The ones
+	 * with the label of an enclosing loop are moved to that loop.
+	 * 
+	 * @param condition      the condition of the loop
+	 * @param breakTarget    the statement following the loop
+	 * @param continueTarget the statement starting the next iteration
+	 * @param label          the label of the loop, or {@code null}
+	 */
+	private void exitLoop(Statement condition, Statement breakTarget, Statement continueTarget, String label) {
+		ControlFlowTracker tracker = loops.pop();
+		tracker.endControlFlowOf(currentCfg.getNodeList(), condition, breakTarget, continueTarget, label);
+		for (Pair<Statement, String> jump : tracker.getModifiers()) {
+			if (loops.isEmpty())
+				throw new UnsupportedOperationException(
+						"No loop labeled " + jump.getRight() + " for " + jump.getLeft() + " at "
+								+ jump.getLeft().getLocation());
+			loops.peek().addModifier(jump.getLeft(), jump.getRight());
+		}
 	}
 
 	/**

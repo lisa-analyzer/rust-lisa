@@ -265,10 +265,12 @@ public class RustCFG extends CFG {
 	}
 
 	/**
-	 * Builds the {@link Loop}s of this cfg, once its nodes are final. As
-	 * {@code break} and {@code continue} are not supported, the body of a loop
-	 * is made of the nodes that reach the condition again from its true branch,
-	 * without passing through it.
+	 * Builds the {@link Loop}s of this cfg, once its nodes are final. The body
+	 * of a loop is made of the nodes that reach the condition again from its
+	 * true branch, without passing through it (hence a {@code break} is not
+	 * part of it, while a {@code continue} is), and its follower is the
+	 * destination of the false branch of its condition, if any (a {@code loop}
+	 * is exited only through its {@code break}s).
 	 */
 	private void buildLoops() {
 		for (Statement condition : loopConditions) {
