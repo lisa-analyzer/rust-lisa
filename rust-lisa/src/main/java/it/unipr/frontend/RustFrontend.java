@@ -80,11 +80,6 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	public static final EvaluationOrder EVALUATION_ORDER = LeftToRightEvaluation.INSTANCE;
 
 	/**
-	 * Reference to the parser
-	 */
-	private static RustParser parser;
-
-	/**
 	 * File path of the Rust program to be analyzed
 	 */
 	private final String filePath;
@@ -149,15 +144,6 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	}
 
 	/**
-	 * Yields the instance of {@link RustParser}.
-	 * 
-	 * @return the reference to the parser
-	 */
-	public static RustParser getParser() {
-		return parser;
-	}
-
-	/**
 	 * Yields the {@link Program} corresponding to the Rust program located at
 	 * {@code filePath}.
 	 * 
@@ -171,7 +157,6 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		InputStream is = new FileInputStream(filePath);
 		RustLexer lexer = new RustLexer(CharStreams.fromStream(is, StandardCharsets.UTF_8));
 		RustParser parser = new RustParser(new CommonTokenStream(lexer));
-		RustFrontend.parser = parser;
 
 		ParseTree tree = parser.crate();
 		visitCrate((CrateContext) tree);

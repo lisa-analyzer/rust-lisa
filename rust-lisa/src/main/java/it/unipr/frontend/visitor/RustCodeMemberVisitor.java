@@ -171,9 +171,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		List<Edge> edges = new ArrayList<Edge>();
 		visitNodes(nodes, edges, node);
 
-		currentCfg.getEdges().removeAll(edges);
-		currentCfg.getNodes().removeAll(nodes);
-		currentCfg.getNodes().remove(node);
+		// getNodes() and getEdges() return copies: nodes and edges are removed
+		// through the node list
+		edges.forEach(e -> currentCfg.getNodeList().removeEdge(e));
+		nodes.forEach(n -> currentCfg.getNodeList().removeNode(n));
+		currentCfg.getNodeList().removeNode(node);
 	}
 
 	/**
@@ -1738,7 +1740,6 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 						Edge edge = sourcePair.getRight();
 						Edge newEdge = edge.newInstance(source, lastMiddle);
 
-						currentCfg.getEdges().remove(edge);
 						currentCfg.addEdge(newEdge);
 					}
 
@@ -1875,7 +1876,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 				Collection<Edge> edges = currentCfg.getIngoingEdges(oldReturn);
 				for (Edge e : edges) {
-					currentCfg.getEdges().remove(e);
+					currentCfg.getNodeList().removeEdge(e);
 					Edge newEdge = e.newInstance(e.getSource(), newReturn);
 					currentCfg.addEdge(newEdge);
 				}
@@ -2399,7 +2400,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Expression left = visitBit_xor_expr(ctx.bit_xor_expr());
 		Expression right = visitBit_and_expr(ctx.bit_and_expr());
-		return new RustOrBitwiseExpression(currentCfg, locationOf(ctx, filePath), left, right);
+		return new RustXorBitwiseExpression(currentCfg, locationOf(ctx, filePath), left, right);
 	}
 
 	@Override
@@ -2448,7 +2449,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Expression left = visitAnd_expr(ctx.and_expr());
 		Expression right = visitCmp_expr(ctx.cmp_expr());
-		return new RustOrExpression(currentCfg, locationOf(ctx, filePath), left, right);
+		return new RustAndExpression(currentCfg, locationOf(ctx, filePath), left, right);
 	}
 
 	@Override
@@ -2806,6 +2807,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			case "+=":
 				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr, rangeExpr.getStaticType(),
 						new RustAddExpression(currentCfg, locationOf(ctx, filePath), rangeExpr, right));
+			case "-=":
+				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr,
+						new RustSubExpression(currentCfg, locationOf(ctx, filePath), rangeExpr, right));
 			case "<<=":
 				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr, rangeExpr.getStaticType(),
 						new RustLeftShiftExpression(currentCfg, locationOf(ctx, filePath), rangeExpr, right));

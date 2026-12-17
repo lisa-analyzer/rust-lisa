@@ -6,6 +6,7 @@
 .gradle
 build/
 gradle.properties
+.env
 
 # Ignore Gradle GUI config
 gradle-app.setting
@@ -46,6 +47,7 @@ diagrams/
 
 # tests
 rust-outputs/
+output/
 /bin/
 
 # Standalone execution

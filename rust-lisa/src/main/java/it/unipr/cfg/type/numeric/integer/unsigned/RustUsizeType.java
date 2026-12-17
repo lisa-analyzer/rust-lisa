@@ -53,23 +53,17 @@ public class RustUsizeType implements NumericType, RustType {
 		return Collections.singleton(INSTANCE);
 	}
 
+	/**
+	 * {@inheritDoc} Pointer-sized: 64 bits on 64-bit targets, 32 bits on 32-bit
+	 * ones (see {@link #is32Bits()}).
+	 */
 	@Override
-	public boolean is8Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is16Bits() {
-		return false;
+	public int getNBits() {
+		return 64;
 	}
 
 	@Override
 	public boolean is32Bits() {
-		return true;
-	}
-
-	@Override
-	public boolean is64Bits() {
 		return true;
 	}
 

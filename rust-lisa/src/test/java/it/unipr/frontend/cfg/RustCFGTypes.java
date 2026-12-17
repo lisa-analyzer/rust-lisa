@@ -1,28 +1,28 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGTypes extends RustLiSATestExecutor {
 
 	@Test
-	public void testTypeParsing() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/type-parsing", "type-parsing.rs", conf);
+	public void testTypeParsing() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/type-parsing", "type-parsing.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testStructParsing() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/struct-parsing", "struct-parsing.rs", conf);
+	public void testStructParsing() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/struct-parsing", "struct-parsing.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testEnumParsing() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/enum", "enum.rs", conf);
+	public void testEnumParsing() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/enum", "enum.rs");
+		perform(conf);
 	}
 
 }

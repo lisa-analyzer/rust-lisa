@@ -1,39 +1,68 @@
 ![Rust](https://img.shields.io/badge/rust-%23000000.svg?style=style-flat-black&logo=rust&logoColor=white)
 ![Java](https://img.shields.io/badge/java-%23ED8B00.svg?style=style-flat&logo=java&logoColor=white)
 ![Gradle](https://img.shields.io/badge/Gradle-02303A.svg?style=style-flat&logo=Gradle&logoColor=white)
-![GitHub Workflow Status (branch)](https://img.shields.io/github/workflow/status/lisa-analyzer/rust-lisa/Gradle%20Build%20(master)/master)
+![GitHub Workflow Status (branch)](https://img.shields.io/github/actions/workflow/status/lisa-analyzer/rust-lisa/gradle-master.yml?branch=master)
 ![GitHub last commit](https://img.shields.io/github/last-commit/lisa-analyzer/rust-lisa)
 
 # RustLiSA
-An abstract interpretation-based static analyzer for [Rust](https://www.rust-lang.org/) built upon [LiSA](https://unive-ssv.github.io/lisa/) (Library for Static Analysis)
+An abstract interpretation-based static analyzer for [Rust](https://www.rust-lang.org/) built upon [LiSA](https://github.com/lisa-analyzer/lisa) (Library for Static Analysis).
+RustLiSA parses Rust source files, translates them into LiSA control-flow graphs and analyzes them with LiSA.
 
 # 🛠 Build
-RustLiSA comes as a [Gradle 6.6](https://gradle.org/releases/) project.
+RustLiSA is a [Gradle](https://gradle.org/) project (the Gradle wrapper is included) built upon LiSA 1.0, and it requires [Java 21](https://adoptium.net/temurin/releases/?version=21).
+The build uses a Java 21 toolchain, that Gradle downloads if it is not installed, but Gradle itself must run on Java 17 or newer:
+if the build fails with *Dependency requires at least JVM runtime version 17*, point `JAVA_HOME` to Java 21 (e.g., `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` on macOS).
 
-Development is done in [Eclipse](https://www.eclipse.org/downloads/).
-You need to:
-- install the Gradle IDE Pack plugin through the Eclipse Marketplace; from the eclipse menu bar:
-  - *Help*
-  - *Eclipse Marketplace...*
-  - *Search* for *Gradle IDE Pack 3.8*
-  - *Install Gradle IDE Pack 3.8*
-- import the project into the eclipse workspace as a Gradle project.
-- run `cp ./rust-lisa/gradle.properties.example ./rust-lisa/gradle.properties` add fill with the informations required
-- run the `./rust-lisa/gradlew build`
+```bash
+cd rust-lisa
+./gradlew build
+```
 
-Run the project with [Java 11](https://www.oracle.com/it/java/technologies/javase/jdk11-archive-downloads.html).
+All the dependencies, LiSA included, are published on Maven Central: no credentials are needed.
+To use LiSA versions published only on [GitHub Packages](https://github.com/lisa-analyzer/lisa/packages) (e.g., snapshots), run `cp ./rust-lisa/.env.example ./rust-lisa/.env` and fill in your GitHub username and a token with the `read:packages` scope (`.env` is ignored by git).
 
-**Note:** in order to have gradle run you must run the project necessary with Java 11 **and no greater version**.
+To develop in [IntelliJ IDEA](https://www.jetbrains.com/idea/), open the `rust-lisa` folder as a Gradle project, using a Java 21 SDK for both the project and Gradle (*Settings* > *Build, Execution, Deployment* > *Build Tools* > *Gradle* > *Gradle JVM*).
 
 # ⚙️ Run
-To run the project by using Eclipse you can use *Run as Java application* in Eclipse and passing a path to a Rust file as first argument.
-
-The result will be put under the `output` folder, which will have all the enabled reports and a [.dot](https://en.wikipedia.org/wiki/DOT_(graph_description_language)) file with the [LiSA-CFG](https://unive-ssv.github.io/lisa/)
-
-You can run other gradle task with
+Run RustLiSA passing the path to a Rust file as first argument, either from IntelliJ IDEA (run `it.unipr.RustLiSA`) or with
 ```bash
-./rust-lisa/gradlew -q :tasks --all
+cd rust-lisa
+./gradlew run --args="/path/to/file.rs"
 ```
+Relative paths are resolved from the `rust-lisa` folder.
+
+RustLiSA runs LiSA's default analysis: monolithic heap, intervals and inferred types, with the RTA call graph and the modular worst-case interprocedural analysis.
+The results are put under the `rust-lisa/output` folder: the analysis report (`report.json`), the analysis results of each CFG in JSON and an HTML view of the CFGs with their results.
+
+You can list all the Gradle tasks with
+```bash
+./gradlew tasks --all
+```
+
+# 🧪 Tests
+Each test is a folder of `rust-lisa/rust-testcases` with a Rust program and the expected results:
+- `cfg/*`: the CFGs built from the program, with no analysis;
+- `analysis/*`: the results of the default analysis.
+
+The actual results are dumped in `rust-lisa/rust-outputs` (ignored by git) and compared with the expected ones.
+```bash
+cd rust-lisa
+./gradlew test                                              # all the tests
+./gradlew test --tests "it.unipr.frontend.cfg.RustCFGMatch" # a single test class
+```
+To regenerate the expected results after an intentional change, temporarily uncomment `conf.forceUpdate = true;` in `TestHelpers`, run the tests and review the changes to `rust-testcases` before committing them.
+
+# 🗂 Project structure
+| Package | Content |
+|---|---|
+| `it.unipr` | `RustLiSA`, the entry point |
+| `it.unipr.frontend` | `RustFrontend` and the visitors that build the CFGs, the Rust type system and language features |
+| `it.unipr.cfg.expression` | Rust-specific expressions |
+| `it.unipr.cfg.statement` | Rust-specific statements |
+| `it.unipr.cfg.type` | Rust types |
+| `it.unipr.cfg.program` | Rust CFGs, code member descriptors, enum and trait units |
+| `it.unipr.cfg.utils` | helpers used by the visitors |
+| `it.unipr.rust.antlr` | Rust parser, generated at build time from the grammar in `src/main/antlr/Rust.g4` |
 
 # 🎯 Contribute
 Before every commit it is necessary to open a new branch with
@@ -41,12 +70,13 @@ Before every commit it is necessary to open a new branch with
 git checkout -b <branch-name>
 ```
 then you can start committing on that branch.
-Once you have finished, you first need to run
+Once you have finished, format the code with [Spotless](https://github.com/diffplug/spotless) and check that the build, the tests and [Checkstyle](https://checkstyle.org/) pass, as the pull request workflow does:
 ```bash
-./rust-lisa/gradlew build
-./rust-lisa/gradlew spotlessApply
+cd rust-lisa
+./gradlew spotlessApply
+./gradlew build checkCodeStyle
 ```
-and commit every change made to the files.
+and commit every change made to the files. The code is indented with tabs.
 
 After that, you can open a Pull Request, marking the reviewers and adding tags about the PR, also with a short description.
 
@@ -54,4 +84,3 @@ After that, you can open a Pull Request, marking the reviewers and adding tags a
  - complete compilation from Rust constructs to LiSA control-flow graph nodes
  - complete `semantics` methods of Rust control-flow graph nodes
  - integrate [APRON](https://github.com/antoinemine/apron) for numerical analyses
-

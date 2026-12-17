@@ -56,23 +56,8 @@ public class RustU128Type implements NumericType, RustType {
 	}
 
 	@Override
-	public boolean is8Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is16Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is32Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is64Bits() {
-		return false;
+	public int getNBits() {
+		return 128;
 	}
 
 	@Override

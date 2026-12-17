@@ -1,28 +1,28 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGReturn extends RustLiSATestExecutor {
 
 	@Test
-	public void testReturnVoid() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/return-void", "return-void.rs", conf);
+	public void testReturnVoid() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/return-void", "return-void.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testReturn() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/return", "return.rs", conf);
+	public void testReturn() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/return", "return.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testImplicitReturn() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/implicit-return", "implicit-return.rs", conf);
+	public void testImplicitReturn() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/implicit-return", "implicit-return.rs");
+		perform(conf);
 	}
 
 }

@@ -111,6 +111,14 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 	}
 
 	@Override
+	public int getDimensions() {
+		if (contentType instanceof RustArrayType)
+			return 1 + ((RustArrayType) contentType).getDimensions();
+
+		return 1;
+	}
+
+	@Override
 	public Type getBaseType() {
 		if (contentType instanceof RustArrayType)
 			return ((RustArrayType) contentType).getBaseType();
