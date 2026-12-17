@@ -2,15 +2,11 @@ package it.unipr;
 
 import it.unipr.frontend.RustFrontend;
 import it.unive.lisa.AnalysisException;
+import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.LiSA;
-import it.unive.lisa.LiSAConfiguration;
-import it.unive.lisa.LiSAConfiguration.GraphType;
-import it.unive.lisa.LiSAFactory;
-import it.unive.lisa.analysis.SimpleAbstractState;
-import it.unive.lisa.analysis.heap.MonolithicHeap;
-import it.unive.lisa.analysis.nonrelational.value.ValueEnvironment;
-import it.unive.lisa.analysis.numeric.Interval;
-import it.unive.lisa.analysis.value.TypeDomain;
+import it.unive.lisa.outputs.HtmlResults;
+import it.unive.lisa.outputs.JSONReportDumper;
+import it.unive.lisa.outputs.JSONResults;
 import it.unive.lisa.program.Program;
 import java.io.IOException;
 
@@ -33,15 +29,15 @@ public class RustLiSA {
 	public static void main(String[] args) throws AnalysisException, IOException {
 		Program program = RustFrontend.processFile(args[0]);
 
-		LiSAConfiguration conf = new LiSAConfiguration();
-		conf.setAbstractState(new SimpleAbstractState<>(
-				new MonolithicHeap(),
-				new ValueEnvironment<>(new Interval()),
-				LiSAFactory.getDefaultFor(TypeDomain.class)))
-				.setJsonOutput(true)
-				.setSerializeResults(true)
-				.setDumpAnalysis(GraphType.HTML)
-				.setWorkdir("output");
+		// monolithic heap, intervals and inferred types, with the RTA call
+		// graph
+		// and the modular worst-case interprocedural analysis
+		DefaultConfiguration conf = new DefaultConfiguration();
+		conf.analysis = DefaultConfiguration.defaultAbstractDomain();
+		conf.outputs.add(new JSONReportDumper());
+		conf.outputs.add(new JSONResults<>());
+		conf.outputs.add(new HtmlResults<>(false));
+		conf.workdir = "output";
 
 		LiSA lisa = new LiSA(conf);
 		lisa.run(program);

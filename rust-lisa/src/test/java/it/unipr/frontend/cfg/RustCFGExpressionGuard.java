@@ -1,16 +1,16 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGExpressionGuard extends RustLiSATestExecutor {
 
 	@Test
-	public void testExpressionGuard() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/expression-guard", "expression-guard.rs", conf);
+	public void testExpressionGuard() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/expression-guard", "expression-guard.rs");
+		perform(conf);
 	}
 
 }

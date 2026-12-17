@@ -1,4 +1,42 @@
 {
   "warnings" : [ ],
-  "files" : [ "()_rust-testcases_cfg_if-else_if-else.rs.main().json" ]
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_cfg_if-else_if-else.rs.main()_cfg.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "1",
+    "duration" : "2ms",
+    "end" : "2026-12-17T12:25:48.504+01:00",
+    "expressions" : "8",
+    "files" : "1",
+    "globals" : "0",
+    "members" : "1",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T12:25:48.502+01:00",
+    "statements" : "5",
+    "units" : "1",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "TopExecutionPolicy",
+    "outputs" : "JSONInputs, JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/cfg/if-else"
+  }
 }

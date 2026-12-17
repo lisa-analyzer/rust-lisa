@@ -1,46 +1,46 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGMatch extends RustLiSATestExecutor {
 
 	@Test
-	public void testExprMatch() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/expr-match", "expr-match.rs", conf);
+	public void testExprMatch() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/expr-match", "expr-match.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testBlockyMatch() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/blocky-match", "blocky-match.rs", conf);
+	public void testBlockyMatch() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/blocky-match", "blocky-match.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testMixAndMatch() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/mix-and-match", "mix-and-match.rs", conf);
+	public void testMixAndMatch() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/mix-and-match", "mix-and-match.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testMatchIf() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/match-if", "match-if.rs", conf);
+	public void testMatchIf() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/match-if", "match-if.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testMatchOr() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/match-or", "match-or.rs", conf);
+	public void testMatchOr() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/match-or", "match-or.rs");
+		perform(conf);
 	}
 
 	@Test
-	public void testMatchCatchAll() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/match-catch-all", "match-catch-all.rs", conf);
+	public void testMatchCatchAll() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/match-catch-all", "match-catch-all.rs");
+		perform(conf);
 	}
 
 }

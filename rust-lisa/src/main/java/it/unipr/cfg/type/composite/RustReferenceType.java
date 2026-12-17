@@ -5,7 +5,6 @@ import it.unive.lisa.type.PointerType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.Untyped;
-import it.unive.lisa.util.collections.externalSet.ExternalSet;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
@@ -17,8 +16,6 @@ import java.util.Set;
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
 public class RustReferenceType implements PointerType, RustType {
-
-	private ExternalSet<Type> innerTypes;
 
 	private final Type innerType;
 	private final boolean mutable;
@@ -51,8 +48,8 @@ public class RustReferenceType implements PointerType, RustType {
 	}
 
 	@Override
-	public Set<Type> getInnerTypes() {
-		return innerTypes != null ? innerTypes : Collections.singleton(innerType);
+	public Type getInnerType() {
+		return innerType;
 	}
 
 	@Override
@@ -60,13 +57,7 @@ public class RustReferenceType implements PointerType, RustType {
 		final int prime = 31;
 		int result = 1;
 
-		if (innerTypes != null)
-			if (innerTypes.size() == 1)
-				result = prime * result + innerTypes.first().hashCode();
-			else
-				result = prime * result + ((innerTypes == null) ? 0 : innerTypes.hashCode());
-		else
-			result = prime * result + ((innerType == null) ? 0 : innerType.hashCode());
+		result = prime * result + ((innerType == null) ? 0 : innerType.hashCode());
 		return result;
 	}
 

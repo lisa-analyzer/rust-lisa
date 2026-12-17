@@ -1,16 +1,16 @@
 package it.unipr.frontend.cfg;
 
 import it.unipr.frontend.RustLiSATestExecutor;
-import it.unive.lisa.AnalysisSetupException;
-import it.unive.lisa.LiSAConfiguration;
-import org.junit.Test;
+import it.unipr.frontend.TestHelpers;
+import it.unive.lisa.util.testing.TestConfiguration;
+import org.junit.jupiter.api.Test;
 
 public class RustCFGMacro extends RustLiSATestExecutor {
 
 	@Test
-	public void testMacro() throws AnalysisSetupException {
-		LiSAConfiguration conf = CFGTestConfiguration.mkConf();
-		perform("cfg/macro", "macro.rs", conf);
+	public void testMacro() {
+		TestConfiguration conf = TestHelpers.cfg("cfg/macro", "macro.rs");
+		perform(conf);
 	}
 
 }
