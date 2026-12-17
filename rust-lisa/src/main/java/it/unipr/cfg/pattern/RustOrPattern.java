@@ -8,7 +8,10 @@ import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -40,11 +43,16 @@ public class RustOrPattern extends RustPattern {
 			ProgramPoint pp)
 			throws SemanticException {
 		// the variables are bound as in any of the alternatives, and the value
-		// matches if any of their conditions holds
+		// matches if any of their conditions holds, in the order of the
+		// alternatives
 		AnalysisState<A> result = state.bottomExecution();
-		for (RustPattern alternative : alternatives)
-			result = result.lub(alternative.match(state, value, analysis, pp));
-		return anyOf(result, analysis, pp);
+		Set<SymbolicExpression> conditions = new LinkedHashSet<>();
+		for (RustPattern alternative : alternatives) {
+			AnalysisState<A> matched = anyOf(alternative.match(state, value, analysis, pp), analysis, pp);
+			result = result.lub(matched);
+			conditions.addAll(matched.getExecutionExpressions().elements());
+		}
+		return disjunction(result, new ArrayList<>(conditions), analysis, pp);
 	}
 
 	@Override

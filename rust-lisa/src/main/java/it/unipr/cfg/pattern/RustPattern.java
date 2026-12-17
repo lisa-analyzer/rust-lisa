@@ -15,6 +15,8 @@ import it.unive.lisa.symbolic.value.PushAny;
 import it.unive.lisa.symbolic.value.operator.binary.LogicalAnd;
 import it.unive.lisa.symbolic.value.operator.binary.LogicalOr;
 import it.unive.lisa.type.Untyped;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -187,8 +189,42 @@ public abstract class RustPattern {
 		if (state.getExecutionExpressions().size() <= 1)
 			return state;
 
+		// the execution expressions are a hash set, whose iteration order
+		// changes from one run to another: they are sorted so that the
+		// disjunction is always the same
+		List<SymbolicExpression> conditions = new ArrayList<>(state.getExecutionExpressions().elements());
+		conditions.sort(Comparator.comparing(SymbolicExpression::toString));
+		return disjunction(state, conditions, analysis, pp);
+	}
+
+	/**
+	 * Yields a state whose execution expression is the disjunction of some
+	 * conditions, in the given order.
+	 *
+	 * @param <A>        the kind of {@link AbstractLattice} produced by the
+	 *                       domain {@code D}
+	 * @param <D>        the kind of {@link AbstractDomain} to run during the
+	 *                       analysis
+	 * @param state      the state
+	 * @param conditions the conditions, none of them repeated
+	 * @param analysis   the analysis
+	 * @param pp         the program point where the matching happens
+	 *
+	 * @return the state whose execution expression is the disjunction
+	 *
+	 * @throws SemanticException if something goes wrong during the computation
+	 */
+	protected static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> disjunction(
+			AnalysisState<A> state,
+			List<SymbolicExpression> conditions,
+			Analysis<A, D> analysis,
+			ProgramPoint pp)
+			throws SemanticException {
+		if (conditions.isEmpty())
+			return state;
+
 		SymbolicExpression disjunction = null;
-		for (SymbolicExpression condition : state.getExecutionExpressions())
+		for (SymbolicExpression condition : conditions)
 			disjunction = disjunction == null ? condition
 					: new BinaryExpression(RustBooleanType.getInstance(), disjunction, condition, LogicalOr.INSTANCE,
 							pp.getLocation());
