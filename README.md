@@ -33,7 +33,7 @@ Relative paths are resolved from the `rust-lisa` folder.
 
 RustLiSA runs an analysis with a field-sensitive point-based heap (one abstract location for each allocation site, with one value for each field), intervals and inferred types, with the RTA call graph and the modular worst-case interprocedural analysis.
 Calls to code that is not in the program (e.g., `println!` or functions declared in `extern` blocks) return an unknown value of their declared type (LiSA's `ReturnTopPolicy`).
-Local variables whose address is taken (e.g., `&x` or `&mut x as *mut i32`) are stored in memory cells (`pp@<function>::x`), so that the heap analysis tracks the references to them.
+Local variables whose address is taken (e.g., `&x` or `&mut x as *mut i32`) are stored in memory cells (`pp@<function>::x`), so that the heap analysis tracks the references to them. Tuples, structs and arrays are values, copied when assigned, while a reference to one of their fields or elements (e.g., `&mut t.0`) points to it: the heap is LiSA's field-sensitive one, extended by `RustPointBasedHeap` so that such references are not copied as values.
 The results are put under the `rust-lisa/output` folder: the analysis report (`report.json`), the analysis results of each CFG in JSON and an HTML view of the CFGs with their results.
 
 You can list all the Gradle tasks with
@@ -45,7 +45,7 @@ You can list all the Gradle tasks with
 Each test is a folder of `rust-lisa/rust-testcases` with a Rust program and the expected results:
 - `cfg/*`: the CFGs built from the program, with no analysis;
 - `analysis/*`: the results of the analysis with the field-sensitive point-based heap, intervals and inferred types (e.g., `references-*` and `raw-pointers` for references and pointers to local variables);
-- `interprocedural/*`: the results of the same analysis with the context-sensitive interprocedural analysis (e.g., `mut-reference-parameter` and `struct-references` for references passed to functions and methods).
+- `interprocedural/*`: the results of the same analysis with the context-sensitive interprocedural analysis (e.g., `mut-reference-parameter`, `struct-references` and `field-references` for references passed to functions and methods).
 
 The actual results are dumped in `rust-lisa/rust-outputs` (ignored by git) and compared with the expected ones.
 ```bash
