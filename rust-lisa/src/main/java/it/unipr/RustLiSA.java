@@ -1,22 +1,16 @@
 package it.unipr;
 
-import java.io.IOException;
-
 import it.unipr.frontend.RustFrontend;
-import it.unipr.frontend.interprocedural.RustRTACallGraph;
-import it.unipr.frontend.interprocedural.RustReturnTopPolicy;
 import it.unive.lisa.AnalysisException;
+import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.LiSA;
-import it.unive.lisa.LiSAConfiguration;
-import it.unive.lisa.LiSAConfiguration.GraphType;
-import it.unive.lisa.analysis.SimpleAbstractState;
 import it.unive.lisa.analysis.heap.pointbased.PointBasedHeap;
-import it.unive.lisa.analysis.nonrelational.value.TypeEnvironment;
-import it.unive.lisa.analysis.nonrelational.value.ValueEnvironment;
-import it.unive.lisa.analysis.numeric.Interval;
-import it.unive.lisa.analysis.types.InferredTypes;
-import it.unive.lisa.interprocedural.ModularWorstCaseAnalysis;
+import it.unive.lisa.interprocedural.ReturnTopPolicy;
+import it.unive.lisa.outputs.HtmlResults;
+import it.unive.lisa.outputs.JSONReportDumper;
+import it.unive.lisa.outputs.JSONResults;
 import it.unive.lisa.program.Program;
+import java.io.IOException;
 
 /**
  * RustLiSA static analyzer build upon LiSA.
@@ -37,19 +31,20 @@ public class RustLiSA {
 	public static void main(String[] args) throws AnalysisException, IOException {
 		Program program = RustFrontend.processFile(args[0]);
 
-		LiSAConfiguration conf = new LiSAConfiguration();
-		conf.abstractState = new SimpleAbstractState<>(
+		// point-based heap, intervals and inferred types, with the RTA
+		// call graph and the modular worst-case interprocedural analysis;
+		// calls to code that is not in the program return an unknown value
+		DefaultConfiguration conf = new DefaultConfiguration();
+		conf.analysis = DefaultConfiguration.simpleDomain(
 				new PointBasedHeap(),
-				new ValueEnvironment<>(new Interval()),
-				new TypeEnvironment<>(new InferredTypes()));
-		conf.serializeResults = true;
-		conf.analysisGraphs = GraphType.HTML;
-		conf.callGraph = new RustRTACallGraph();
-		conf.interproceduralAnalysis = new ModularWorstCaseAnalysis<>();
+				DefaultConfiguration.defaultValueDomain(),
+				DefaultConfiguration.defaultTypeDomain());
+		conf.openCallPolicy = ReturnTopPolicy.INSTANCE;
+		conf.outputs.add(new JSONReportDumper());
+		conf.outputs.add(new JSONResults<>());
+		conf.outputs.add(new HtmlResults<>(false));
 		conf.workdir = "output";
-		conf.jsonOutput = true;
-		conf.openCallPolicy = RustReturnTopPolicy.INSTANCE;
-		
+
 		LiSA lisa = new LiSA(conf);
 		lisa.run(program);
 	}

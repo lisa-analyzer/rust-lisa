@@ -78,7 +78,7 @@ public class RustSliceType extends ReferenceType implements RustType {
 
 		return getInnerType().canBeAssignedTo(o.getInnerType()) ? this : Untyped.INSTANCE;
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		if (getInnerType() instanceof RustType)

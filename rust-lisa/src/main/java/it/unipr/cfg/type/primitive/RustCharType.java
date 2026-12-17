@@ -62,7 +62,7 @@ public class RustCharType implements CharacterType, RustType {
 	public String toString() {
 		return "char";
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		return true;

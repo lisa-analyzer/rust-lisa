@@ -191,7 +191,7 @@ public class RustStructType implements UnitType, RustType, RustEnumVariant, InMe
 		// TODO too coarse
 		return null;
 	}
-	
+
 	/**
 	 * Sets if the type is copiable or not.
 	 * 
@@ -200,7 +200,7 @@ public class RustStructType implements UnitType, RustType, RustEnumVariant, InMe
 	public void setCopiable(boolean copiable) {
 		this.copiable = copiable;
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		return copiable;

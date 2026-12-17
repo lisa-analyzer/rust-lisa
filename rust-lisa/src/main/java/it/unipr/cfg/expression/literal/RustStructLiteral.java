@@ -1,28 +1,28 @@
 package it.unipr.cfg.expression.literal;
 
-import it.unipr.cfg.expression.literal.enums.RustEnumTupleLiteral;
+import it.unipr.cfg.expression.literal.enums.RustEnumStructLiteral;
 import it.unipr.cfg.type.composite.RustStructType;
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.Analysis;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.lattices.ExpressionSet;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.ExpressionSet;
 import it.unive.lisa.program.Global;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.NaryExpression;
+import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.AccessChild;
 import it.unive.lisa.symbolic.heap.HeapDereference;
 import it.unive.lisa.symbolic.heap.HeapReference;
 import it.unive.lisa.symbolic.heap.MemoryAllocation;
-import it.unive.lisa.symbolic.value.Variable;
+import it.unive.lisa.symbolic.value.GlobalVariable;
 import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import java.util.Arrays;
@@ -40,18 +40,16 @@ import java.util.stream.Collectors;
 public class RustStructLiteral extends NaryExpression {
 
 	/**
-	 * Computes the semantic of the TupleLiteral, wheter it is a
-	 * {@link RustTupleLiteral} or a {@link RustEnumTupleLiteral}.
+	 * Computes the semantic of the StructLiteral, wheter it is a
+	 * {@link RustStructLiteral} or a {@link RustEnumStructLiteral}.
 	 * 
 	 * @param location        the codelocation where this semantics is going to
 	 *                            be calculated
-	 * @param type            the type of this tuple literal
+	 * @param type            the type of this struct literal
 	 * @param pp              the program point of where this statement's
 	 *                            semantic is going to be calculated
-	 * @param <A>             the type of {@link AbstractState}
-	 * @param <H>             the type of the {@link HeapDomain}
-	 * @param <V>             the type of the {@link ValueDomain}
-	 * @param <T>             the type of {@link TypeDomain}
+	 * @param <A>             the type of {@link AbstractLattice}
+	 * @param <D>             the type of {@link AbstractDomain}
 	 * @param interprocedural the interprocedural analysis of the program to
 	 *                            analyze
 	 * @param state           the analysis state where the expression is to be
@@ -71,14 +69,13 @@ public class RustStructLiteral extends NaryExpression {
 	 * 
 	 * @throws SemanticException if something goes wrong during the computation
 	 */
-	public static <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> semantic(CodeLocation location, ProgramPoint pp,
-					Type type, InterproceduralAnalysis<A, H, V, T> interprocedural,
-					AnalysisState<A, H, V, T> state, String[] keys, Expression[] subExprs,
-					ExpressionSet<SymbolicExpression>[] params, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> semantic(
+			CodeLocation location, ProgramPoint pp,
+			Type type, InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state, String[] keys, Expression[] subExprs,
+			ExpressionSet[] params, StatementStore<A> expressions)
+			throws SemanticException {
+		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
 		String structName = type.toString();
 		if (type.toString().contains("::")) {
@@ -89,16 +86,16 @@ public class RustStructLiteral extends NaryExpression {
 		Collection<Global> globals = RustStructType.get(structName).getUnit().getInstanceGlobals(true);
 
 		MemoryAllocation allocation = new MemoryAllocation(type, location, true);
-		AnalysisState<A, H, V, T> allocationState = state.smallStepSemantics(allocation, pp);
+		AnalysisState<A> allocationState = analysis.smallStepSemantics(state, allocation, pp);
 
-		ExpressionSet<SymbolicExpression> containers = allocationState.getComputedExpressions();
+		ExpressionSet containers = allocationState.getExecutionExpressions();
 
-		AnalysisState<A, H, V, T> result = state.bottom();
+		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression container : containers) {
 			HeapReference ref = new HeapReference(new ReferenceType(type), container, location);
 			HeapDereference deref = new HeapDereference(type, ref, location);
 
-			AnalysisState<A, H, V, T> startingState = allocationState;
+			AnalysisState<A> startingState = allocationState;
 
 			for (int i = 0; i < keys.length; ++i) {
 				Expression expression = subExprs[i];
@@ -112,17 +109,17 @@ public class RustStructLiteral extends NaryExpression {
 						.findFirst();
 				if (optionalGlobal.isPresent()) {
 					Global accessedGlobal = optionalGlobal.get();
-					Variable variable = accessedGlobal.toSymbolicVariable(location);
+					GlobalVariable variable = accessedGlobal.toSymbolicVariable(location);
 
 					AccessChild child = new AccessChild(subExprs[i].getStaticType(), deref, variable,
 							location);
 
-					AnalysisState<A, H, V, T> tmp = result.bottom();
+					AnalysisState<A> tmp = result.bottomExecution();
 
-					AnalysisState<A, H, V, T> accessedChildState = startingState.smallStepSemantics(child, pp);
-					for (SymbolicExpression childIdentifier : accessedChildState.getComputedExpressions())
+					AnalysisState<A> accessedChildState = analysis.smallStepSemantics(startingState, child, pp);
+					for (SymbolicExpression childIdentifier : accessedChildState.getExecutionExpressions())
 						for (SymbolicExpression exprParam : params[i])
-							tmp = tmp.lub(startingState.assign(childIdentifier, exprParam, pp));
+							tmp = tmp.lub(analysis.assign(startingState, childIdentifier, exprParam, pp));
 
 					startingState = tmp;
 				} else
@@ -130,7 +127,7 @@ public class RustStructLiteral extends NaryExpression {
 							+ RustStructType.get(type.toString()) + " does not exists");
 			}
 
-			result = result.lub(startingState.smallStepSemantics(ref, pp));
+			result = result.lub(analysis.smallStepSemantics(startingState, ref, pp));
 		}
 
 		return result;
@@ -161,16 +158,19 @@ public class RustStructLiteral extends NaryExpression {
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> expressionSemantics(
-					InterproceduralAnalysis<A, H, V, T> interprocedural, AnalysisState<A, H, V, T> state,
-					ExpressionSet<SymbolicExpression>[] params, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemanticsAux(
+			InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state,
+			ExpressionSet[] params,
+			StatementStore<A> expressions)
+			throws SemanticException {
 
 		return semantic(getLocation(), this, getStaticType(), interprocedural, state, keys, getSubExpressions(), params,
 				expressions);
 	}
 
+	@Override
+	protected int compareSameClassAndParams(Statement o) {
+		return 0; // no extra fields to compare
+	}
 }

@@ -172,7 +172,7 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 	public Integer getLength() {
 		return length;
 	}
-	
+
 	/**
 	 * Sets if the type is copiable or not.
 	 * 
@@ -181,7 +181,7 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 	public void setCopiable(boolean copiable) {
 		this.copiable = copiable;
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		return copiable;

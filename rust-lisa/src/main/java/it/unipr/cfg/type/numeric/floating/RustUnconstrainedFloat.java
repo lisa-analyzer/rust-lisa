@@ -57,24 +57,15 @@ public class RustUnconstrainedFloat implements NumericType, RustType {
 		return Collections.singleton(INSTANCE);
 	}
 
+	/**
+	 * An unconstrained float literal has no fixed size: combined with a sized
+	 * numeric type, it takes the size of that type.
+	 * 
+	 * @return 0, as this type has no fixed size
+	 */
 	@Override
-	public boolean is8Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is16Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is32Bits() {
-		return false;
-	}
-
-	@Override
-	public boolean is64Bits() {
-		return false;
+	public int getNBits() {
+		return 0;
 	}
 
 	@Override

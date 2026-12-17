@@ -31,7 +31,8 @@ cd rust-lisa
 ```
 Relative paths are resolved from the `rust-lisa` folder.
 
-RustLiSA runs LiSA's default analysis: monolithic heap, intervals and inferred types, with the RTA call graph and the modular worst-case interprocedural analysis.
+RustLiSA runs an analysis with a point-based heap (one abstract location for each allocation site), intervals and inferred types, with the RTA call graph and the modular worst-case interprocedural analysis.
+Calls to code that is not in the program (e.g., `println!` or functions declared in `extern` blocks) return an unknown value of their declared type (LiSA's `ReturnTopPolicy`).
 The results are put under the `rust-lisa/output` folder: the analysis report (`report.json`), the analysis results of each CFG in JSON and an HTML view of the CFGs with their results.
 
 You can list all the Gradle tasks with
@@ -42,7 +43,10 @@ You can list all the Gradle tasks with
 # 🧪 Tests
 Each test is a folder of `rust-lisa/rust-testcases` with a Rust program and the expected results:
 - `cfg/*`: the CFGs built from the program, with no analysis;
-- `analysis/*`: the results of the default analysis.
+- `analysis/*`: the results of LiSA's default analysis (`bitwise`, `let`, `logical`, `numerical`) or of the analysis with the point-based heap (`array`, `struct`, `tuple`);
+- `interprocedural/*`: the results of the analysis with the point-based heap and the context-sensitive interprocedural analysis.
+
+The `analysis/andersen*` tests are disabled: they need references to local variables (e.g., `&x`), that is, a memory location for each local variable, which LiSA 1.0 does not provide.
 
 The actual results are dumped in `rust-lisa/rust-outputs` (ignored by git) and compared with the expected ones.
 ```bash

@@ -2,20 +2,20 @@ package it.unipr.cfg.expression.literal;
 
 import it.unipr.cfg.expression.literal.enums.RustEnumTupleLiteral;
 import it.unipr.cfg.type.composite.RustTupleType;
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.Analysis;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.lattices.ExpressionSet;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.ExpressionSet;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.NaryExpression;
+import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.AccessChild;
 import it.unive.lisa.symbolic.heap.HeapDereference;
@@ -44,10 +44,8 @@ public class RustTupleLiteral extends NaryExpression {
 	 * @param type            the type of this tuple literal
 	 * @param pp              the program point of where this statement's
 	 *                            semantic is going to be calculated
-	 * @param <A>             the type of {@link AbstractState}
-	 * @param <H>             the type of the {@link HeapDomain}
-	 * @param <V>             the type of the {@link ValueDomain}
-	 * @param <T>             the type of {@link TypeDomain}
+	 * @param <A>             the type of {@link AbstractLattice}
+	 * @param <D>             the type of {@link AbstractDomain}
 	 * @param interprocedural the interprocedural analysis of the program to
 	 *                            analyze
 	 * @param state           the analysis state where the expression is to be
@@ -66,26 +64,25 @@ public class RustTupleLiteral extends NaryExpression {
 	 * 
 	 * @throws SemanticException if something goes wrong during the computation
 	 */
-	public static <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> semantic(CodeLocation location, ProgramPoint pp,
-					Type type, InterproceduralAnalysis<A, H, V, T> interprocedural,
-					AnalysisState<A, H, V, T> state, Expression[] subExprs,
-					ExpressionSet<SymbolicExpression>[] params, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> semantic(
+			CodeLocation location, ProgramPoint pp,
+			Type type, InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state, Expression[] subExprs,
+			ExpressionSet[] params, StatementStore<A> expressions)
+			throws SemanticException {
+		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
 		MemoryAllocation allocation = new MemoryAllocation(type, location, true);
-		AnalysisState<A, H, V, T> allocationState = state.smallStepSemantics(allocation, pp);
+		AnalysisState<A> allocationState = analysis.smallStepSemantics(state, allocation, pp);
 
-		ExpressionSet<SymbolicExpression> containerExprs = allocationState.getComputedExpressions();
+		ExpressionSet containerExprs = allocationState.getExecutionExpressions();
 
-		AnalysisState<A, H, V, T> result = state.bottom();
+		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression container : containerExprs) {
 			HeapReference ref = new HeapReference(new ReferenceType(type), container, location);
 			HeapDereference deref = new HeapDereference(type, ref, location);
 
-			AnalysisState<A, H, V, T> startingState = allocationState;
+			AnalysisState<A> startingState = allocationState;
 			for (int i = 0; i < subExprs.length; ++i) {
 				Type tupleComponentType = ((RustTupleType) type).getTypes().get(i);
 
@@ -93,12 +90,12 @@ public class RustTupleLiteral extends NaryExpression {
 					Variable variable = new Variable(tupleComponentType, i + "", location);
 					AccessChild child = new AccessChild(subExprs[i].getStaticType(), deref, variable,
 							location);
-					AnalysisState<A, H, V, T> accessedChildState = startingState.smallStepSemantics(child, pp);
+					AnalysisState<A> accessedChildState = analysis.smallStepSemantics(startingState, child, pp);
 
-					AnalysisState<A, H, V, T> tmp = state.bottom();
-					for (SymbolicExpression childIdentifier : accessedChildState.getComputedExpressions())
+					AnalysisState<A> tmp = state.bottomExecution();
+					for (SymbolicExpression childIdentifier : accessedChildState.getExecutionExpressions())
 						for (SymbolicExpression exprParam : params[i])
-							tmp = tmp.lub(startingState.assign(childIdentifier, exprParam, pp));
+							tmp = tmp.lub(analysis.assign(startingState, childIdentifier, exprParam, pp));
 
 					startingState = tmp;
 				} else
@@ -106,7 +103,7 @@ public class RustTupleLiteral extends NaryExpression {
 							"Element " + i + " of the tuple " + location + " cannot be found");
 			}
 
-			result = result.lub(startingState.smallStepSemantics(ref, pp));
+			result = result.lub(analysis.smallStepSemantics(startingState, ref, pp));
 		}
 
 		return result;
@@ -132,16 +129,19 @@ public class RustTupleLiteral extends NaryExpression {
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> expressionSemantics(
-					InterproceduralAnalysis<A, H, V, T> interprocedural, AnalysisState<A, H, V, T> state,
-					ExpressionSet<SymbolicExpression>[] params, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemanticsAux(
+			InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state,
+			ExpressionSet[] params,
+			StatementStore<A> expressions)
+			throws SemanticException {
 
 		return semantic(getLocation(), this, getStaticType(), interprocedural, state, getSubExpressions(), params,
 				expressions);
 	}
 
+	@Override
+	protected int compareSameClassAndParams(Statement o) {
+		return 0; // no extra fields to compare
+	}
 }

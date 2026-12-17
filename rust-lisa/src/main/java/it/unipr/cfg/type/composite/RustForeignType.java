@@ -21,7 +21,7 @@ public class RustForeignType implements RustType {
 
 	/**
 	 * Yields a unique instance (either an existing one or a fresh one) of
-	 * {@link RustForeingType} representing a foreign type with the given
+	 * {@link RustForeignType} representing a foreign type with the given
 	 * {@code name}.
 	 * 
 	 * @param name the name of the foreign type
@@ -113,7 +113,7 @@ public class RustForeignType implements RustType {
 	public String toString() {
 		return name;
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		return false;

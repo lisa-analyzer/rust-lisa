@@ -1,18 +1,17 @@
 package it.unipr.cfg.type.composite.enums;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-
 import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.UnitType;
 import it.unive.lisa.type.Untyped;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Instance of the Rust enum type.
@@ -182,7 +181,7 @@ public class RustEnumType implements RustType, UnitType {
 	public RustEnumUnit getUnit() {
 		return unit;
 	}
-	
+
 	/**
 	 * Sets if the type is copiable or not.
 	 * 
@@ -191,7 +190,7 @@ public class RustEnumType implements RustType, UnitType {
 	public void setCopiable(boolean copiable) {
 		this.copiable = copiable;
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		return copiable;

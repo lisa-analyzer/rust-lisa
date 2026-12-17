@@ -1,17 +1,17 @@
 package it.unipr.cfg.expression.binary;
 
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.Analysis;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
+import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.AccessChild;
 import it.unive.lisa.symbolic.heap.HeapDereference;
@@ -45,22 +45,23 @@ public class RustTupleAccess extends BinaryExpression {
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> binarySemantics(
-					InterproceduralAnalysis<A, H, V, T> interprocedural, AnalysisState<A, H, V, T> state,
-					SymbolicExpression left, SymbolicExpression right, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> fwdBinarySemantics(
+			InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state,
+			SymbolicExpression left,
+			SymbolicExpression right,
+			StatementStore<A> expressions)
+			throws SemanticException {
+		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
-		AnalysisState<A, H, V, T> result = state.bottom();
+		AnalysisState<A> result = state.bottomExecution();
 
-		AnalysisState<A, H, V, T> stateModifiedLeft = state.smallStepSemantics(left, this);
-		for (SymbolicExpression expression : stateModifiedLeft.getComputedExpressions()) {
+		AnalysisState<A> stateModifiedLeft = analysis.smallStepSemantics(state, left, this);
+		for (SymbolicExpression expression : stateModifiedLeft.getExecutionExpressions()) {
 			HeapDereference deref = new HeapDereference(getStaticType(), expression, getLocation());
 			AccessChild access = new AccessChild(getStaticType(), deref, right, getLocation());
 
-			AnalysisState<A, H, V, T> tmp = stateModifiedLeft.smallStepSemantics(access, this);
+			AnalysisState<A> tmp = analysis.smallStepSemantics(stateModifiedLeft, access, this);
 
 			result = result.lub(tmp);
 		}
@@ -68,4 +69,8 @@ public class RustTupleAccess extends BinaryExpression {
 		return result;
 	}
 
+	@Override
+	protected int compareSameClassAndParams(Statement o) {
+		return 0; // no extra fields to compare
+	}
 }

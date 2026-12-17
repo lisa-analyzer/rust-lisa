@@ -5,6 +5,7 @@ import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeMemberDescriptor;
+import it.unive.lisa.program.cfg.controlFlow.Loop;
 import it.unive.lisa.program.cfg.edge.Edge;
 import it.unive.lisa.program.cfg.edge.FalseEdge;
 import it.unive.lisa.program.cfg.edge.SequentialEdge;
@@ -16,7 +17,9 @@ import it.unive.lisa.program.cfg.statement.Return;
 import it.unive.lisa.program.cfg.statement.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,6 +34,11 @@ import org.apache.commons.lang3.tuple.Pair;
  */
 public class RustCFG extends CFG {
 	private final boolean unsafe;
+
+	/**
+	 * The conditions of the loops of this cfg.
+	 */
+	private final Collection<Statement> loopConditions = new HashSet<>();
 
 	/**
 	 * Yields a CFG from a descriptor.
@@ -198,6 +206,54 @@ public class RustCFG extends CFG {
 	}
 
 	/**
+	 * Registers the condition of a loop of this cfg. The {@link Loop} is built
+	 * when the cfg is finalized: LiSA applies widening only at the conditions
+	 * of loops.
+	 * 
+	 * @param condition the condition of the loop
+	 */
+	public void addLoopCondition(Statement condition) {
+		loopConditions.add(condition);
+	}
+
+	/**
+	 * Builds the {@link Loop}s of this cfg, once its nodes are final. As
+	 * {@code break} and {@code continue} are not supported, the body of a loop
+	 * is made of the nodes that reach the condition again from its true branch,
+	 * without passing through it.
+	 */
+	private void buildLoops() {
+		for (Statement condition : loopConditions) {
+			if (!containsNode(condition))
+				continue;
+
+			Statement follower = null;
+			Set<Statement> reachable = new HashSet<>();
+			Deque<Statement> ws = new LinkedList<>();
+			for (Edge e : getOutgoingEdges(condition))
+				if (e instanceof FalseEdge)
+					follower = e.getDestination();
+				else
+					ws.push(e.getDestination());
+			while (!ws.isEmpty()) {
+				Statement current = ws.pop();
+				if (current != condition && reachable.add(current))
+					followersOf(current).forEach(ws::push);
+			}
+
+			Set<Statement> body = new HashSet<>();
+			predecessorsOf(condition).stream().filter(reachable::contains).forEach(ws::push);
+			while (!ws.isEmpty()) {
+				Statement current = ws.pop();
+				if (current != condition && body.add(current))
+					predecessorsOf(current).forEach(ws::push);
+			}
+
+			getDescriptor().addControlFlowStructure(new Loop(getNodeList(), condition, follower, body));
+		}
+	}
+
+	/**
 	 * Yields the decorator unsafe of this function.
 	 * 
 	 * @return true if the function is unsafe
@@ -213,5 +269,6 @@ public class RustCFG extends CFG {
 	 */
 	public void finalize(ParserRuleContext ctx) {
 		prepareCFG(ctx);
+		buildLoops();
 	}
 }

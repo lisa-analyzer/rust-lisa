@@ -5,13 +5,11 @@ import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.type.composite.RustStructType;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
 import it.unipr.cfg.type.composite.enums.RustEnumVariant;
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.program.CompilationUnit;
 import it.unive.lisa.program.Global;
@@ -75,12 +73,11 @@ public class RustEnumStructLiteral extends RustEnumLiteral<NaryExpression> {
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> semantics(
-					AnalysisState<A, H, V, T> entryState, InterproceduralAnalysis<A, H, V, T> interprocedural,
-					StatementStore<A, H, V, T> expressions) throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemantics(
+			AnalysisState<A> entryState,
+			InterproceduralAnalysis<A, D> interprocedural,
+			StatementStore<A> expressions)
+			throws SemanticException {
 
 		// Find a collection of valid struct inside the unit
 		RustEnumUnit enumUnit = RustEnumType.get(getStaticType().toString()).getUnit();
@@ -103,9 +100,9 @@ public class RustEnumStructLiteral extends RustEnumLiteral<NaryExpression> {
 		}
 
 		RustMultipleExpression inner = (RustMultipleExpression) getValue();
-		AnalysisState<A, H, V, T> result = entryState.lub(inner.semantics(entryState, interprocedural, expressions));
+		AnalysisState<A> result = entryState.lub(inner.forwardSemantics(entryState, interprocedural, expressions));
 		for (RustEnumVariant struct : validStructs) {
-			AnalysisState<A, H, V, T> structState = RustStructLiteral.semantic(getLocation(), this,
+			AnalysisState<A> structState = RustStructLiteral.semantic(getLocation(), this,
 					(RustStructType) struct, interprocedural, entryState, names, inner.getSubExpressions(),
 					inner.getSymbolicExpression(), expressions);
 

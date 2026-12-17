@@ -3,22 +3,21 @@ package it.unipr.cfg.expression.binary.numeric;
 import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.Analysis;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
+import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.operator.binary.NumericNonOverflowingAdd;
 import it.unive.lisa.type.Type;
-import it.unive.lisa.type.TypeSystem;
 
 /**
  * Rust add expression (e.g., x + y).
@@ -42,31 +41,37 @@ public class RustAddExpression extends BinaryExpression {
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> binarySemantics(
-					InterproceduralAnalysis<A, H, V, T> interprocedural, AnalysisState<A, H, V, T> state,
-					SymbolicExpression left, SymbolicExpression right, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> fwdBinarySemantics(
+			InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state,
+			SymbolicExpression left,
+			SymbolicExpression right,
+			StatementStore<A> expressions)
+			throws SemanticException {
+		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
-		AnalysisState<A, H, V, T> result = state.bottom();
+		AnalysisState<A> result = state.bottomExecution();
 
-		TypeSystem types = getProgram().getTypes();
-
-		for (Type leftType : left.getRuntimeTypes(types))
-			for (Type rightType : right.getRuntimeTypes(types)) {
+		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
+			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this)) {
 				Type correctType = leftType;
 				if (rightType.isNumericType()
 						&& ((leftType instanceof RustUnconstrainedInt) || (leftType instanceof RustUnconstrainedFloat)))
 					correctType = rightType;
 
-				if (leftType.canBeAssignedTo(correctType) && correctType.canBeAssignedTo(leftType))
+				if (leftType.canBeAssignedTo(correctType) && rightType.canBeAssignedTo(correctType))
 					result = result
-							.lub(state.smallStepSemantics(new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
-									left, right, NumericNonOverflowingAdd.INSTANCE, getLocation()), this));
+							.lub(analysis
+									.smallStepSemantics(state,
+											new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
+													left, right, NumericNonOverflowingAdd.INSTANCE, getLocation()),
+											this));
 			}
 		return result;
 	}
 
+	@Override
+	protected int compareSameClassAndParams(Statement o) {
+		return 0; // no extra fields to compare
+	}
 }

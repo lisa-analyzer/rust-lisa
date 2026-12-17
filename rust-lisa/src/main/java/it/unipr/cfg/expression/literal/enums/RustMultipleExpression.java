@@ -1,19 +1,17 @@
 package it.unipr.cfg.expression.literal.enums;
 
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.lattices.ExpressionSet;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.ExpressionSet;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.NaryExpression;
-import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.program.cfg.statement.Statement;
 import java.util.Arrays;
 import org.apache.commons.lang3.StringUtils;
 
@@ -27,7 +25,7 @@ import org.apache.commons.lang3.StringUtils;
  */
 class RustMultipleExpression extends NaryExpression {
 
-	private ExpressionSet<SymbolicExpression>[] symbolicExpressions;
+	private ExpressionSet[] symbolicExpressions;
 
 	/**
 	 * Build the multiple name resolution.
@@ -53,22 +51,25 @@ class RustMultipleExpression extends NaryExpression {
 	 * 
 	 * @return an array of sets of symbolic expressions
 	 */
-	public ExpressionSet<SymbolicExpression>[] getSymbolicExpression() {
+	public ExpressionSet[] getSymbolicExpression() {
 		return symbolicExpressions;
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> expressionSemantics(
-					InterproceduralAnalysis<A, H, V, T> interprocedural, AnalysisState<A, H, V, T> state,
-					ExpressionSet<SymbolicExpression>[] params, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemanticsAux(
+			InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state,
+			ExpressionSet[] params,
+			StatementStore<A> expressions)
+			throws SemanticException {
 
 		symbolicExpressions = params;
 
 		return state;
 	}
 
+	@Override
+	protected int compareSameClassAndParams(Statement o) {
+		return 0; // no extra fields to compare
+	}
 }

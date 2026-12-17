@@ -1,19 +1,19 @@
 package it.unipr.cfg.expression.literal;
 
 import it.unipr.cfg.RustTyper;
-import it.unive.lisa.analysis.AbstractState;
+import it.unive.lisa.analysis.AbstractDomain;
+import it.unive.lisa.analysis.AbstractLattice;
+import it.unive.lisa.analysis.Analysis;
 import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
-import it.unive.lisa.analysis.heap.HeapDomain;
-import it.unive.lisa.analysis.lattices.ExpressionSet;
-import it.unive.lisa.analysis.value.TypeDomain;
-import it.unive.lisa.analysis.value.ValueDomain;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.ExpressionSet;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.NaryExpression;
+import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.AccessChild;
 import it.unive.lisa.symbolic.heap.HeapDereference;
@@ -54,43 +54,44 @@ public class RustArrayLiteral extends NaryExpression {
 	}
 
 	@Override
-	public <A extends AbstractState<A, H, V, T>,
-			H extends HeapDomain<H>,
-			V extends ValueDomain<V>,
-			T extends TypeDomain<T>> AnalysisState<A, H, V, T> expressionSemantics(
-					InterproceduralAnalysis<A, H, V, T> interprocedural, AnalysisState<A, H, V, T> state,
-					ExpressionSet<SymbolicExpression>[] params, StatementStore<A, H, V, T> expressions)
-					throws SemanticException {
+	public <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> forwardSemanticsAux(
+			InterproceduralAnalysis<A, D> interprocedural,
+			AnalysisState<A> state,
+			ExpressionSet[] params,
+			StatementStore<A> expressions)
+			throws SemanticException {
+		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
 		MemoryAllocation allocation = new MemoryAllocation(getStaticType(), getLocation(), true);
-		AnalysisState<A, H, V, T> allocationState = state.smallStepSemantics(allocation, this);
+		AnalysisState<A> allocationState = analysis.smallStepSemantics(state, allocation, this);
 
-		ExpressionSet<SymbolicExpression> containerExprs = allocationState.getComputedExpressions();
+		ExpressionSet containerExprs = allocationState.getExecutionExpressions();
 
-		AnalysisState<A, H, V, T> result = state.bottom();
+		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression container : containerExprs) {
 			HeapReference ref = new HeapReference(new ReferenceType(getStaticType()), container,
 					getLocation());
 			HeapDereference deref = new HeapDereference(getStaticType(), ref, getLocation());
 
-			AnalysisState<A, H, V, T> startingState = allocationState;
+			AnalysisState<A> startingState = allocationState;
 			for (int i = 0; i < getSubExpressions().length; ++i) {
 				Variable variable = new Variable(Untyped.INSTANCE, i + "", getLocation());
 				AccessChild child = new AccessChild(getSubExpressions()[0].getStaticType(), deref, variable,
 						getLocation());
 
-				AnalysisState<A, H, V, T> tmp = result.bottom();
+				AnalysisState<A> tmp = result.bottomExecution();
 
-				AnalysisState<A, H, V, T> accessedChildState = startingState.smallStepSemantics(child, this);
-				for (SymbolicExpression childIdentifier : accessedChildState.getComputedExpressions())
+				AnalysisState<A> accessedChildState = analysis.smallStepSemantics(startingState, child, this);
+				for (SymbolicExpression childIdentifier : accessedChildState.getExecutionExpressions())
 					for (SymbolicExpression exprParam : params[i])
-						tmp = tmp.lub(startingState.assign(childIdentifier, RustTyper.type(exprParam, innerTypeCastTo),
+						tmp = tmp.lub(analysis.assign(startingState, childIdentifier,
+								RustTyper.type(exprParam, innerTypeCastTo, analysis, startingState, this),
 								this));
 
 				startingState = tmp;
 			}
 
-			result = result.lub(startingState.smallStepSemantics(ref, this));
+			result = result.lub(analysis.smallStepSemantics(startingState, ref, this));
 		}
 
 		return result;
@@ -103,5 +104,10 @@ public class RustArrayLiteral extends NaryExpression {
 	 */
 	public void setInnerTypeCastTo(Type innerTypeCastTo) {
 		this.innerTypeCastTo = innerTypeCastTo;
+	}
+
+	@Override
+	protected int compareSameClassAndParams(Statement o) {
+		return 0; // no extra fields to compare
 	}
 }

@@ -82,7 +82,7 @@ public class RustU16Type implements NumericType, RustType {
 	public String toString() {
 		return "u16";
 	}
-	
+
 	@Override
 	public boolean isCopiable() {
 		return true;

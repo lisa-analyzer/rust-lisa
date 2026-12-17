@@ -144,7 +144,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	/**
 	 * Current control-flow graph to which code members should be added.
 	 */
-	private CFG currentCfg;
+	private RustCFG currentCfg;
 
 	/**
 	 * Function use by {@link removeFrom} for collecting nodes to remove
@@ -281,9 +281,37 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		List<Expression> arguments = visitItem_macro_tail(ctx.item_macro_tail());
 
-		return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, "",
-				macroPath.toString() + "!", RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE,
+		return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null,
+				macroPath.toString() + "!", RustFrontend.EVALUATION_ORDER, callType(macroPath.toString() + "!"),
 				arguments.toArray(new Expression[0]));
+	}
+
+	/**
+	 * Yields the static type of a call to the given macro or unqualified
+	 * function, used as the type of its result when the call cannot be resolved
+	 * to a cfg: {@code println!} returns the unit type, and extern functions
+	 * return their declared type. In all other cases, the type is unknown.
+	 * 
+	 * @param targetName the name of the macro (with the trailing {@code !}) or
+	 *                       of the function
+	 * 
+	 * @return the static type of the call
+	 */
+	private Type callType(String targetName) {
+		if (targetName.equals("println!"))
+			return RustUnitType.getInstance();
+
+		// extern blocks are visited before everything else, and their unit is
+		// an ancestor of the unit of the file
+		for (Unit u : program.getUnits())
+			if (u instanceof CompilationUnit)
+				for (CompilationUnit ancestor : ((CompilationUnit) u).getImmediateAncestors())
+					if (ancestor.getName().equals("extern"))
+						// there is no overloading in Rust
+						for (CodeMember extern : ancestor.getCodeMembersByName(targetName))
+							return extern.getDescriptor().getReturnType();
+
+		return Untyped.INSTANCE;
 	}
 
 	@Override
@@ -1222,8 +1250,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			if (ctx.macro_tail() != null) {
 				List<Expression> macroTail = visitMacro_tail(ctx.macro_tail());
 
-				return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, "",
-						path.toString() + "!", RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE,
+				return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null,
+						path.toString() + "!", RustFrontend.EVALUATION_ORDER, callType(path.toString() + "!"),
 						macroTail.toArray(new Expression[0]));
 
 			}
@@ -1770,6 +1798,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 			RustBoolean guard = new RustBoolean(currentCfg, locationOf(ctx, filePath), true);
 			currentCfg.addNode(guard);
+			currentCfg.addLoopCondition(guard);
 
 			NoOp noOp = new NoOp(currentCfg, locationOf(ctx, filePath));
 			currentCfg.addNode(noOp);
@@ -1785,6 +1814,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				|| ctx.children.get(1).getText().equals("while")) {
 			Expression guard = visitCond_or_pat(ctx.cond_or_pat(0));
 			currentCfg.addNode(guard);
+			currentCfg.addLoopCondition(guard);
 
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
@@ -1832,6 +1862,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			Expression guard = new RustNotEqualExpression(currentCfg, locationOf(ctx, filePath), forVariable,
 					new NullLiteral(currentCfg, locationOf(ctx, filePath)));
 			currentCfg.addNode(guard);
+			currentCfg.addLoopCondition(guard);
 
 			currentCfg.addEdge(new SequentialEdge(forVarAssignment, guard));
 
@@ -2093,8 +2124,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			if (ctx.macro_tail() != null) {
 				List<Expression> macroTail = visitMacro_tail(ctx.macro_tail());
 
-				return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, "",
-						path.toString() + "!", RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE,
+				return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null,
+						path.toString() + "!", RustFrontend.EVALUATION_ORDER, callType(path.toString() + "!"),
 						macroTail.toArray(new Expression[0]));
 			}
 			return path;
@@ -2229,12 +2260,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		} else {
 			RustFunctionCallKeeper right = (RustFunctionCallKeeper) tail;
 
-			String receiverName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getContainer().getName() : "");
+			String receiverName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getContainer().getName()
+					: null);
 			String targetName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getTarget().getName()
 					: head.toString());
 
 			UnresolvedCall functionCall = new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC,
-					receiverName, targetName, RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE,
+					receiverName, targetName, RustFrontend.EVALUATION_ORDER,
+					receiverName == null ? callType(targetName) : Untyped.INSTANCE,
 					right.getParameters().toArray(new Expression[0]));
 
 			return functionCall;
@@ -2808,7 +2841,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr, rangeExpr.getStaticType(),
 						new RustAddExpression(currentCfg, locationOf(ctx, filePath), rangeExpr, right));
 			case "-=":
-				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr,
+				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr, rangeExpr.getStaticType(),
 						new RustSubExpression(currentCfg, locationOf(ctx, filePath), rangeExpr, right));
 			case "<<=":
 				return new RustAssignment(currentCfg, locationOf(ctx, filePath), rangeExpr, rangeExpr.getStaticType(),

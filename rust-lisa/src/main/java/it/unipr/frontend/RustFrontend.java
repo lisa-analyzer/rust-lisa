@@ -37,6 +37,7 @@ import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
 import it.unipr.rust.antlr.RustParser.CrateContext;
 import it.unipr.rust.antlr.RustParser.Enum_declContext;
+import it.unipr.rust.antlr.RustParser.Extern_modContext;
 import it.unipr.rust.antlr.RustParser.Foreign_itemContext;
 import it.unipr.rust.antlr.RustParser.ItemContext;
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
@@ -51,6 +52,7 @@ import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
 import it.unive.lisa.program.SourceCodeLocation;
 import it.unive.lisa.program.cfg.CFG;
+import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMember;
 import it.unive.lisa.program.cfg.statement.evaluation.EvaluationOrder;
 import it.unive.lisa.program.cfg.statement.evaluation.LeftToRightEvaluation;
@@ -174,6 +176,13 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	@Override
 	public Void visitMod_body(Mod_bodyContext ctx) {
 		// TODO: skipping for the moment inner_attr
+
+		// extern blocks only declare functions: visiting them first lets the
+		// calls to those functions know their return type
+		for (ItemContext i : ctx.item())
+			if (i.extern_mod() != null)
+				visitExtern_mod(i.extern_mod(), locationOf(i, filePath));
+
 		for (ItemContext i : ctx.item())
 			visitItem(i);
 
@@ -181,23 +190,25 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		return null;
 	}
 
+	private void visitExtern_mod(Extern_modContext ctx, CodeLocation location) {
+		// As of now we are parsing only FFI and external variables, leaving
+		// behind external crates
+		AbstractClassUnit externUnit = new AbstractClassUnit(location, program, "extern", false);
+		for (Foreign_itemContext fi : ctx.foreign_item())
+			new RustCodeMemberVisitor(filePath, program, externUnit).visitForeign_item(fi);
+
+		currentUnit.addAncestor(externUnit);
+	}
+
 	@Override
 	public Void visitItem(ItemContext ctx) {
-		if (ctx.extern_mod() != null) {
-			// As of now we are parsing only FFI and external variables, leaving
-			// behind external crates
-			AbstractClassUnit externUnit = new AbstractClassUnit(locationOf(ctx, filePath), program, "extern", false);
-			for (Foreign_itemContext fi : ctx.extern_mod().foreign_item())
-				new RustCodeMemberVisitor(filePath, program, externUnit).visitForeign_item(fi);
-
-			currentUnit.addAncestor(externUnit);
-		}
-		
 		if (ctx.pub_item() != null) {
 			visitPub_item(ctx.pub_item());
-			
-			// Parse the "#[derive(Copy)]" pragma, which is lost after accessing the struct/enum_decl, so it must be done here.
-			// Note that this is probably due to the fact that the g4 grammar expects the parsing to be done on the HIR
+
+			// Parse the "#[derive(Copy)]" pragma, which is lost after accessing
+			// the struct/enum_decl, so it must be done here.
+			// Note that this is probably due to the fact that the g4 grammar
+			// expects the parsing to be done on the HIR
 			// representation and not the source code itself
 			if (ctx.pub_item().struct_decl() != null) {
 				String pragma = ctx.getText().split("]")[0];
@@ -206,7 +217,7 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 					structType.setCopiable(true);
 				}
 			}
-			
+
 			if (ctx.pub_item().enum_decl() != null) {
 				String pragma = ctx.pub_item().getText().split("]")[0];
 				if (pragma.contains("Copy")) {
