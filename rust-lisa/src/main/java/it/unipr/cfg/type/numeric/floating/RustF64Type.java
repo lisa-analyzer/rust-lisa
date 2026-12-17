@@ -74,7 +74,7 @@ public class RustF64Type implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustF64Type.class.getName().hashCode();
 	}
 
 	@Override

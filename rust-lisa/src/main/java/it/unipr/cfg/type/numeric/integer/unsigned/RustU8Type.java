@@ -75,7 +75,7 @@ public class RustU8Type implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustU8Type.class.getName().hashCode();
 	}
 
 	@Override

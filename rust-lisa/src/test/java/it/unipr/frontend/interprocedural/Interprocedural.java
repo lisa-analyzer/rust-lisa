@@ -63,4 +63,18 @@ public class Interprocedural extends RustLiSATestExecutor {
 		conf.interproceduralAnalysis = DefaultConfiguration.defaultInterproceduralAnalysis();
 		perform(conf);
 	}
+
+	@Test
+	public void testMutReferenceParameter() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/mut-reference-parameter",
+				"mut-reference-parameter.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testStructReferences() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/struct-references",
+				"struct-references.rs");
+		perform(conf);
+	}
 }

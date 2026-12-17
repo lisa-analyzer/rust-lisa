@@ -14,6 +14,7 @@ import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.heap.NullConstant;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonNe;
 import it.unive.lisa.type.Type;
 
@@ -46,6 +47,16 @@ public class RustNotEqualExpression extends BinaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
+		ComparisonNe ne = ComparisonNe.INSTANCE;
+
+		// null represents None in the guards of for loops (see
+		// RustCodeMemberVisitor), and it can be compared with values of any
+		// type
+		if (left instanceof NullConstant || right instanceof NullConstant)
+			return analysis.smallStepSemantics(state,
+					new it.unive.lisa.symbolic.value.BinaryExpression(getStaticType(), left, right, ne, getLocation()),
+					this);
+
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))

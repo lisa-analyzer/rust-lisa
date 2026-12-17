@@ -137,7 +137,10 @@ public class RustEnumType implements RustType, UnitType {
 
 	@Override
 	public int hashCode() {
-		return (name.hashCode()) ^ unit.hashCode();
+		// units do not redefine hashCode: hashing them would make the
+		// iteration order of the statements typed with this enum (and thus
+		// the analysis results) change from one execution to another
+		return name.hashCode();
 	}
 
 	@Override

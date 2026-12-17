@@ -9,7 +9,7 @@ public class RustArray extends RustLiSATestExecutor {
 
 	@Test
 	public void testArray() {
-		TestConfiguration conf = TestHelpers.pointBased("analysis/array", "array.rs");
+		TestConfiguration conf = TestHelpers.analysis("analysis/array", "array.rs");
 		perform(conf);
 	}
 }

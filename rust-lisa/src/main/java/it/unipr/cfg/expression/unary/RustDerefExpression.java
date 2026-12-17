@@ -7,6 +7,7 @@ import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.ExpressionSet;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.Expression;
@@ -49,13 +50,14 @@ public class RustDerefExpression extends UnaryExpression {
 
 		AnalysisState<A> result = state.bottomExecution();
 		for (Type type : analysis.getRuntimeTypesOf(state, expr, this)) {
-			HeapDereference deref = new HeapDereference(type, expr, getLocation());
-
-			AnalysisState<A> tmp = analysis.smallStepSemantics(state, deref, this);
-			for (SymbolicExpression stateExpr : tmp.getExecutionExpressions()) {
-				tmp = tmp.lub(analysis.smallStepSemantics(result, stateExpr, this));
-			}
-			result = result.lub(analysis.smallStepSemantics(tmp, deref, this));
+			Type inner = type.isPointerType() ? type.asPointerType().getInnerType() : type;
+			HeapDereference deref = new HeapDereference(inner, expr, getLocation());
+			AnalysisState<A> sem = analysis.smallStepSemantics(state, deref, this);
+			// the result is the dereferenced memory locations: assigning
+			// them follows the pointers they might contain, while a
+			// dereference would yield the location itself
+			ExpressionSet locations = analysis.rewrite(sem, deref, this);
+			result = result.lub(sem.withExecutionExpressions(locations));
 		}
 
 		return result;

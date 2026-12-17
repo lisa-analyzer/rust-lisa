@@ -1,5 +1,6 @@
 package it.unipr.cfg.statement.assignment;
 
+import it.unipr.cfg.expression.RustVariableRef;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.primitive.RustType;
 import it.unipr.cfg.type.primitive.RustUnitType;
@@ -10,12 +11,14 @@ import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.heap.allocations.AllocationSite;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.value.MemoryPointer;
 import it.unive.lisa.symbolic.value.Variable;
 import it.unive.lisa.type.ReferenceType;
 
@@ -79,7 +82,23 @@ public class RustLetAssignment extends BinaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
-		return checkOwnership(state, analysis.assign(state, left, right, this), right, analysis);
+		AnalysisState<A> assigned = analysis.assign(state, left, right, this);
+		if (left instanceof AllocationSite && getLeft() instanceof RustVariableRef) {
+			// the variable is stored in a memory cell (see RustVariableRef):
+			// the variable points to its cell, so that the cell is not garbage
+			// collected while the variable exists; this is done only once,
+			// as reassigning the pointer would collect the cell
+			AllocationSite cell = (AllocationSite) left;
+			ReferenceType type = new ReferenceType(cell.getStaticType());
+			Variable variable = new Variable(type, ((RustVariableRef) getLeft()).getName(), getLocation());
+			if (!assigned.knowsIdentifier(variable)) {
+				MemoryPointer pointer = new MemoryPointer(type, cell, getLocation());
+				assigned = analysis.assign(assigned, variable, pointer, this)
+						.withExecutionExpressions(assigned.getExecutionExpressions());
+			}
+		}
+
+		return checkOwnership(state, assigned, right, analysis);
 	}
 
 	@Override

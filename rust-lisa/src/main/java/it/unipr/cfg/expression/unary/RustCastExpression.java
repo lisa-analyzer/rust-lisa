@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression.unary;
 
+import it.unipr.cfg.type.primitive.RustPointerType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -52,6 +53,12 @@ public class RustCastExpression extends UnaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
+
+		if (getStaticType() instanceof RustPointerType)
+			// casting to a raw pointer (e.g., &x as *const i32) keeps the
+			// address: LiSA's type cast would instead filter out the runtime
+			// types of references, which are not raw pointers
+			return analysis.smallStepSemantics(state, expr, this);
 
 		Constant typeCast = new Constant(new TypeTokenType(Collections.singleton(getStaticType())), getStaticType(),
 				expr.getCodeLocation());

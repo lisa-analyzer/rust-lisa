@@ -84,7 +84,7 @@ public class RustUsizeType implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustUsizeType.class.getName().hashCode();
 	}
 
 	@Override

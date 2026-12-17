@@ -1,7 +1,7 @@
 package it.unipr.frontend;
 
 import it.unive.lisa.DefaultConfiguration;
-import it.unive.lisa.analysis.heap.pointbased.PointBasedHeap;
+import it.unive.lisa.analysis.heap.pointbased.FieldSensitivePointBasedHeap;
 import it.unive.lisa.interprocedural.ReturnTopPolicy;
 import it.unive.lisa.interprocedural.context.ContextBasedAnalysis;
 import it.unive.lisa.outputs.JSONInputs;
@@ -30,8 +30,8 @@ public class TestHelpers {
 	}
 
 	/**
-	 * Configuration of the analysis tests: monolithic heap, intervals and
-	 * inferred types.
+	 * Configuration of the analysis tests: field-sensitive point-based heap,
+	 * intervals and inferred types.
 	 *
 	 * @param testDir     the folder of the test, under {@code rust-testcases}
 	 * @param programFile the Rust program to analyze, inside {@code testDir}
@@ -40,23 +40,8 @@ public class TestHelpers {
 	 */
 	public static TestConfiguration analysis(String testDir, String programFile) {
 		TestConfiguration conf = createConfiguration(testDir, programFile);
-		conf.analysis = DefaultConfiguration.defaultAbstractDomain();
-		return conf;
-	}
-
-	/**
-	 * Configuration of the analysis tests on the heap: point-based heap,
-	 * intervals and inferred types.
-	 *
-	 * @param testDir     the folder of the test, under {@code rust-testcases}
-	 * @param programFile the Rust program to analyze, inside {@code testDir}
-	 *
-	 * @return the configuration
-	 */
-	public static TestConfiguration pointBased(String testDir, String programFile) {
-		TestConfiguration conf = createConfiguration(testDir, programFile);
 		conf.analysis = DefaultConfiguration.simpleDomain(
-				new PointBasedHeap(),
+				new FieldSensitivePointBasedHeap(),
 				DefaultConfiguration.defaultValueDomain(),
 				DefaultConfiguration.defaultTypeDomain());
 		return conf;
@@ -64,7 +49,7 @@ public class TestHelpers {
 
 	/**
 	 * Configuration of the interprocedural tests: the domain of
-	 * {@link #pointBased(String, String)}, with a fully context-sensitive
+	 * {@link #analysis(String, String)}, with a fully context-sensitive
 	 * interprocedural analysis.
 	 *
 	 * @param testDir     the folder of the test, under {@code rust-testcases}
@@ -73,7 +58,7 @@ public class TestHelpers {
 	 * @return the configuration
 	 */
 	public static TestConfiguration interprocedural(String testDir, String programFile) {
-		TestConfiguration conf = pointBased(testDir, programFile);
+		TestConfiguration conf = analysis(testDir, programFile);
 		conf.interproceduralAnalysis = new ContextBasedAnalysis<>(-1);
 		return conf;
 	}

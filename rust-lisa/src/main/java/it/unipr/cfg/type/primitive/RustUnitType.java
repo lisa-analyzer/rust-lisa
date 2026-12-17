@@ -52,7 +52,7 @@ public class RustUnitType implements RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustUnitType.class.getName().hashCode();
 	}
 
 	@Override

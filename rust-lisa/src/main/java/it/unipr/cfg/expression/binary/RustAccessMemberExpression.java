@@ -51,18 +51,44 @@ public class RustAccessMemberExpression extends BinaryExpression {
 			SymbolicExpression right,
 			StatementStore<A> expressions)
 			throws SemanticException {
-		Analysis<A, D> analysis = interprocedural.getAnalysis();
+		return access(interprocedural.getAnalysis(), state, left, right, 0);
+	}
+
+	/**
+	 * The maximum number of references that are automatically dereferenced to
+	 * reach a struct.
+	 */
+	private static final int MAX_AUTO_DEREFS = 8;
+
+	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> access(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			SymbolicExpression receiver,
+			SymbolicExpression field,
+			int derefs)
+			throws SemanticException {
 		AnalysisState<A> result = state.bottomExecution();
 
-		// as for objects in LiSA, a struct is reached through a reference to
+		// as for objects in LiSA, a struct is reached through a pointer to
 		// its memory location: the field is a child of the dereferenced value
-		for (Type runtimeType : analysis.getRuntimeTypesOf(state, left, this)) {
+		for (Type runtimeType : analysis.getRuntimeTypesOf(state, receiver, this)) {
 			if (!runtimeType.isPointerType())
 				continue;
 
 			Type structType = runtimeType.asPointerType().getInnerType();
-			// field-insensitive heaps merge a struct with its fields, so
-			// references to the types of the fields can show up here too
+			if (structType.isPointerType()) {
+				// a reference to a struct (e.g., p.x with p = &a): as Rust
+				// does, the reference is dereferenced automatically
+				if (derefs < MAX_AUTO_DEREFS) {
+					HeapDereference deref = new HeapDereference(structType, receiver, getLocation());
+					for (SymbolicExpression location : analysis.rewrite(state, deref, this))
+						result = result.lub(access(analysis, state, location, field, derefs + 1));
+				}
+				continue;
+			}
+
+			// only structs have fields (field-insensitive heaps might also
+			// yield pointers to the types of the fields)
 			if (!structType.isUnitType())
 				continue;
 
@@ -70,13 +96,13 @@ public class RustAccessMemberExpression extends BinaryExpression {
 			if (accessChildType.isUntyped()) {
 				// check whether we can do better than assigning Untyped to
 				// the expression
-				Global g = structType.asUnitType().getUnit().getInstanceGlobal(right.toString(), true);
+				Global g = structType.asUnitType().getUnit().getInstanceGlobal(field.toString(), true);
 				if (g != null)
 					accessChildType = g.getStaticType();
 			}
 
-			HeapDereference container = new HeapDereference(structType, left, getLocation());
-			AccessChild accessChild = new AccessChild(accessChildType, container, right, getLocation());
+			HeapDereference container = new HeapDereference(structType, receiver, getLocation());
+			AccessChild accessChild = new AccessChild(accessChildType, container, field, getLocation());
 			result = result.lub(analysis.smallStepSemantics(state, accessChild, this));
 		}
 

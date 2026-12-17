@@ -85,7 +85,7 @@ public class RustUnconstrainedInt implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustUnconstrainedInt.class.getName().hashCode();
 	}
 
 	@Override

@@ -9,7 +9,7 @@ public class RustStruct extends RustLiSATestExecutor {
 
 	@Test
 	public void testStruct() {
-		TestConfiguration conf = TestHelpers.pointBased("analysis/struct", "struct.rs");
+		TestConfiguration conf = TestHelpers.analysis("analysis/struct", "struct.rs");
 		perform(conf);
 	}
 }

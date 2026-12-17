@@ -8,6 +8,7 @@ import it.unive.lisa.analysis.AnalysisState;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
+import it.unive.lisa.lattices.heap.allocations.AllocationSite;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.Expression;
@@ -15,6 +16,7 @@ import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.UnaryExpression;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.HeapReference;
+import it.unive.lisa.symbolic.value.MemoryPointer;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 
@@ -51,8 +53,19 @@ public class RustRefExpression extends UnaryExpression {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 		AnalysisState<A> result = state.bottomExecution();
 		for (Type type : analysis.getRuntimeTypesOf(state, expr, this)) {
-			HeapReference ref = new HeapReference(new RustReferenceType(type, mutable), expr, getLocation());
-			result = result.lub(analysis.smallStepSemantics(state, ref, this));
+			RustReferenceType refType = new RustReferenceType(type, mutable);
+			if (expr instanceof AllocationSite) {
+				// the memory cell of a local variable (see RustVariableRef):
+				// the reference points to the cell itself, while a heap
+				// reference would yield the pointer the cell might contain
+				// (e.g., the one to a struct value, that LiSA copies when
+				// assigned)
+				MemoryPointer ref = new MemoryPointer(refType, (AllocationSite) expr, getLocation());
+				result = result.lub(analysis.smallStepSemantics(state, ref, this));
+			} else {
+				HeapReference ref = new HeapReference(refType, expr, getLocation());
+				result = result.lub(analysis.smallStepSemantics(state, ref, this));
+			}
 		}
 
 		return result;

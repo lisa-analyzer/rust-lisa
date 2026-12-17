@@ -53,7 +53,7 @@ public class RustBooleanType implements BooleanType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustBooleanType.class.getName().hashCode();
 	}
 
 	@Override

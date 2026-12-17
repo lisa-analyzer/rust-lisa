@@ -12,6 +12,7 @@ import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.UnaryExpression;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.value.PushAny;
 import it.unive.lisa.type.Untyped;
 
 /**
@@ -44,7 +45,10 @@ public class RustRangeFromExpression extends UnaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		// TODO too coarse
-		return state.topExecution();
+		// an unknown value: setting the whole state to top would lose the
+		// values of all the variables
+		return interprocedural.getAnalysis().smallStepSemantics(state, new PushAny(getStaticType(), getLocation()),
+				this);
 	}
 
 	@Override

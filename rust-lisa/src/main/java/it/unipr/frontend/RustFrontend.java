@@ -327,8 +327,17 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		RustTraitType.lookup(name, traitUnit);
 
 		List<CodeMember> fnDefinitions = new ArrayList<>();
-		for (Trait_itemContext traitItemCtx : ctx.trait_item())
-			fnDefinitions.add(new RustCodeMemberVisitor(filePath, program, traitUnit).visitTrait_item(traitItemCtx));
+		for (Trait_itemContext traitItemCtx : ctx.trait_item()) {
+			RustCodeMemberVisitor visitor = new RustCodeMemberVisitor(filePath, program, traitUnit);
+			Global constant = visitor.visitTrait_const(traitItemCtx);
+			if (constant != null)
+				traitUnit.addGlobal(constant);
+			else if (traitItemCtx.trait_method_decl() != null)
+				fnDefinitions.add(visitor.visitTrait_item(traitItemCtx));
+			else
+				throw new UnsupportedOperationException(
+						"Associated types and macros in traits are not supported: " + traitItemCtx.getText());
+		}
 
 		for (CodeMember definition : fnDefinitions)
 			traitUnit.addInstanceCodeMember(definition);

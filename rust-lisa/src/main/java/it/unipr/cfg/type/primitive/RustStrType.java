@@ -55,7 +55,7 @@ public class RustStrType implements StringType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustStrType.class.getName().hashCode();
 	}
 
 	@Override

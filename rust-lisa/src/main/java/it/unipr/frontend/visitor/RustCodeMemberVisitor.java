@@ -1,5 +1,7 @@
 package it.unipr.frontend.visitor;
 
+import static it.unipr.frontend.RustFrontendUtilities.getCol;
+import static it.unipr.frontend.RustFrontendUtilities.getLine;
 import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 
 import it.unipr.cfg.expression.RustVariableRef;
@@ -83,9 +85,11 @@ import it.unipr.rust.antlr.RustParser.*;
 import it.unive.lisa.program.CompilationUnit;
 import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
+import it.unive.lisa.program.SourceCodeLocation;
 import it.unive.lisa.program.Unit;
 import it.unive.lisa.program.cfg.AbstractCodeMember;
 import it.unive.lisa.program.cfg.CFG;
+import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMember;
 import it.unive.lisa.program.cfg.CodeMemberDescriptor;
 import it.unive.lisa.program.cfg.Parameter;
@@ -108,13 +112,17 @@ import it.unive.lisa.type.Untyped;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.TerminalNode;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -140,6 +148,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * Current compilation unit to which code members should be added.
 	 */
 	private final CompilationUnit unit;
+
+	/**
+	 * The number of iterators of {@code for} loops built so far, used to give
+	 * each loop its own iterator variable
+	 */
+	private int iterators = 0;
 
 	/**
 	 * Current control-flow graph to which code members should be added.
@@ -245,6 +259,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		RustCFG rustCFG = factory.produce();
 		currentCfg = rustCFG;
+		collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 		Pair<Statement, Statement> block = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 		currentCfg.getEntrypoints().add(block.getLeft());
@@ -284,6 +299,63 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null,
 				macroPath.toString() + "!", RustFrontend.EVALUATION_ORDER, callType(macroPath.toString() + "!"),
 				arguments.toArray(new Expression[0]));
+	}
+
+	/**
+	 * Registers in {@link #currentCfg} the local variables whose address is
+	 * taken in the given body, that is, the variables {@code x} appearing in
+	 * {@code &x}, {@code &mut x} or {@code &&x}. Parameters are not registered.
+	 * 
+	 * @param body    the body of the function
+	 * @param formals the parameters of the function
+	 */
+	private void collectBorrowedVariables(ParseTree body, Parameter[] formals) {
+		Set<String> names = new HashSet<>();
+		for (Parameter formal : formals)
+			names.add(formal.getName());
+
+		Deque<ParseTree> ws = new LinkedList<>();
+		ws.push(body);
+		while (!ws.isEmpty()) {
+			ParseTree tree = ws.pop();
+			ParseTree operand = null;
+			if (tree instanceof Pre_exprContext)
+				operand = ((Pre_exprContext) tree).pre_expr();
+			else if (tree instanceof Pre_expr_no_structContext)
+				operand = ((Pre_expr_no_structContext) tree).pre_expr_no_struct();
+
+			if (operand != null) {
+				String operator = tree.getChild(0).getText();
+				String name = operand.getText();
+				if ((operator.equals("&") || operator.equals("&&"))
+						&& name.matches("[A-Za-z_][A-Za-z0-9_]*") && !names.contains(name))
+					currentCfg.addBorrowedVariable(name);
+			}
+
+			// the receiver of a method call is borrowed implicitly when the
+			// method takes &self or &mut self
+			ParseTree receiver = null;
+			Post_expr_tailContext tail = null;
+			if (tree instanceof Post_exprContext) {
+				receiver = ((Post_exprContext) tree).post_expr();
+				tail = ((Post_exprContext) tree).post_expr_tail();
+			} else if (tree instanceof Post_expr_no_structContext) {
+				receiver = ((Post_expr_no_structContext) tree).post_expr_no_struct();
+				tail = ((Post_expr_no_structContext) tree).post_expr_tail();
+			}
+
+			if (receiver != null && tail != null && tail.ident() != null && tail.getChild(0).getText().equals(".")) {
+				boolean call = false;
+				for (int i = 0; i < tail.getChildCount(); i++)
+					call |= tail.getChild(i).getText().equals("(");
+				String name = receiver.getText();
+				if (call && name.matches("[A-Za-z_][A-Za-z0-9_]*") && !names.contains(name))
+					currentCfg.addBorrowedVariable(name);
+			}
+
+			for (int i = 0; i < tree.getChildCount(); i++)
+				ws.push(tree.getChild(i));
+		}
 	}
 
 	/**
@@ -468,10 +540,41 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		return null;
 	}
 
+	/**
+	 * Yields the associated constant declared by {@code ctx} (in an
+	 * {@code impl} block), as a global of the current unit. The value of the
+	 * constant is not tracked yet.
+	 * 
+	 * @param ctx the declaration of the constant
+	 * 
+	 * @return the global representing the constant
+	 */
 	@Override
-	public Object visitConst_decl(Const_declContext ctx) {
-		// TODO Auto-generated method stub
-		return null;
+	public Global visitConst_decl(Const_declContext ctx) {
+		return constant(ctx, ctx.ident(), ctx.ty_sum());
+	}
+
+	/**
+	 * Yields the associated constant declared by {@code ctx} (in a trait, with
+	 * an optional default value), as a global of the current unit, or
+	 * {@code null} if {@code ctx} does not declare a constant. The value of the
+	 * constant is not tracked yet.
+	 * 
+	 * @param ctx the item of the trait
+	 * 
+	 * @return the global representing the constant, or {@code null}
+	 */
+	public Global visitTrait_const(Trait_itemContext ctx) {
+		// only the production of constants has a type
+		// ('const' ident ':' ty_sum const_default? ';')
+		if (ctx.ty_sum() == null)
+			return null;
+		return constant(ctx, ctx.ident(), ctx.ty_sum());
+	}
+
+	private Global constant(ParserRuleContext ctx, IdentContext name, Ty_sumContext type) {
+		return new Global(locationOf(ctx, filePath), unit, name.getText(), false,
+				new RustTypeVisitor(filePath, unit, program).visitTy_sum(type));
 	}
 
 	@Override
@@ -503,6 +606,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		RustCFG rustCFG = factory.produce();
 		currentCfg = rustCFG;
+		collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 		Pair<Statement, Statement> block = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 		currentCfg.getEntrypoints().add(block.getLeft());
@@ -536,6 +640,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (ctx.block_with_inner_attrs() != null) {
 
 			currentCfg = new RustCFG(descriptor, head.isUnsafe());
+			collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 			currentCfg.getEntrypoints().add(body.getLeft());
@@ -781,7 +886,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		List<CFG> impls = new ArrayList<>();
 		for (Impl_itemContext fdCtx : ctx.impl_item()) {
 			CFG visitedCfg = visitImpl_item(fdCtx);
-			impls.add(visitedCfg);
+			// constants are added to the unit as globals
+			if (visitedCfg != null)
+				impls.add(visitedCfg);
 		}
 
 		return impls;
@@ -795,8 +902,16 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public CFG visitImpl_item_tail(Impl_item_tailContext ctx) {
-		// TODO skipping all production except "method_decl"
-		return visitMethod_decl(ctx.method_decl());
+		if (ctx.method_decl() != null)
+			return visitMethod_decl(ctx.method_decl());
+
+		if (ctx.const_decl() != null) {
+			unit.addGlobal(visitConst_decl(ctx.const_decl()));
+			return null;
+		}
+
+		throw new UnsupportedOperationException(
+				"Associated types and macros in impl blocks are not supported: " + ctx.getText());
 	}
 
 	@Override
@@ -1830,55 +1945,66 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		} else if ((loop_label == null && ctx.children.get(0).getText().equals("for"))
 				|| ctx.children.get(1).getText().equals("for")) {
 
+			// for pat in iterable { body } is compiled as
+			// let iterator = iterable;
+			// let pat = iterator.next();
+			// while pat != None { body; pat = iterator.next(); }
+			// where each loop has its own iterator variable, and each
+			// expression is a distinct node located at the token it comes
+			// from: the pattern, the iterable, 'in' (for the call to next()
+			// at the end of each iteration) and 'for' (for the guard)
+
 			// Note that this is enforced by the semantics to be a (list of)
 			// identifiers.
 			// TODO For now we can assume this is just a single identifier.
 			String name = visitPat(ctx.pat()).toString();
-			VariableRef forVariable = new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, true);
+			String iterator = "RUSTLISA_FRESH_" + iterators++;
+
+			CodeLocation forLocation = locationOf(ctx, filePath);
+			CodeLocation patLocation = locationOf(ctx.pat(), filePath);
+			CodeLocation iterableLocation = locationOf(ctx.expr_no_struct(), filePath);
+			TerminalNode in = ctx.children.stream()
+					.filter(c -> c instanceof TerminalNode && c.getText().equals("in"))
+					.map(TerminalNode.class::cast)
+					.findFirst()
+					.get();
+			CodeLocation inLocation = new SourceCodeLocation(filePath, getLine(in), getCol(in));
 
 			Expression range = visitExpr_no_struct(ctx.expr_no_struct());
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
-			VariableRef fresh = new RustVariableRef(currentCfg, locationOf(ctx, filePath), "RUSTLISA_FRESH", false);
-			Expression freshAssignment = new RustLetAssignment(currentCfg, locationOf(ctx, filePath), fresh, range);
+			Expression freshAssignment = new RustLetAssignment(currentCfg, iterableLocation,
+					new RustVariableRef(currentCfg, iterableLocation, iterator, false), range);
 			currentCfg.addNode(freshAssignment);
 
-			UnresolvedCall nextCall = new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.INSTANCE,
-					fresh.getName(), "next", RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE, new Expression[0]);
-
-			Expression forVarAssignment = new RustLetAssignment(currentCfg, locationOf(ctx, filePath), forVariable,
-					nextCall);
-			// TODO Keep in mind that this is also a function
-			// call to pat.next() which
-			// returns a std::ops::Option which is Some(n) if n
-			// is the next iterator in the
-			// sequence and None otherwise.
-
+			// TODO Keep in mind that next() returns a std::ops::Option which
+			// is Some(n) if n is the next element of the sequence and None
+			// otherwise.
+			Expression forVarAssignment = new RustLetAssignment(currentCfg, patLocation,
+					new RustVariableRef(currentCfg, patLocation, name, true),
+					nextOf(iterator, patLocation));
 			currentCfg.addNode(forVarAssignment);
 			currentCfg.addEdge(new SequentialEdge(freshAssignment, forVarAssignment));
 
 			// TODO NullLiteral here is to represent the None type, change this
 			// in the future
-			Expression guard = new RustNotEqualExpression(currentCfg, locationOf(ctx, filePath), forVariable,
-					new NullLiteral(currentCfg, locationOf(ctx, filePath)));
+			Expression guard = new RustNotEqualExpression(currentCfg, forLocation,
+					new RustVariableRef(currentCfg, forLocation, name, true),
+					new NullLiteral(currentCfg, forLocation));
 			currentCfg.addNode(guard);
 			currentCfg.addLoopCondition(guard);
 
 			currentCfg.addEdge(new SequentialEdge(forVarAssignment, guard));
 
-			NoOp noOp = new NoOp(currentCfg, locationOf(ctx, filePath));
+			NoOp noOp = new NoOp(currentCfg, forLocation);
 			currentCfg.addNode(noOp);
 
 			currentCfg.addEdge(new TrueEdge(guard, body.getLeft()));
 			currentCfg.addEdge(new FalseEdge(guard, noOp));
 
-			Expression increment = new RustAssignment(currentCfg, locationOf(ctx, filePath), forVariable,
-					nextCall.getStaticType(), nextCall);
-			// TODO Keep in mind that this is also a function
-			// call to pat.next() which
-			// returns a std::ops::Option which is Some(n) if n
-			// is the next iterator in the
-			// sequence and None otherwise.
+			Expression increment = new RustAssignment(currentCfg, inLocation,
+					new RustVariableRef(currentCfg, inLocation, name, true), Untyped.INSTANCE,
+					nextOf(iterator, inLocation));
 			currentCfg.addNode(increment);
 
 			currentCfg.addEdge(new SequentialEdge(body.getRight(), increment));
@@ -2220,6 +2346,19 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return visitIdent(ctx.ident());
 		else
 			return new RustInteger(currentCfg, locationOf(ctx, filePath), Integer.parseInt(ctx.getText()));
+	}
+
+	/**
+	 * Yields a call to {@code next()} on the iterator of a {@code for} loop.
+	 * 
+	 * @param iterator the name of the variable holding the iterator
+	 * @param location the location of the call
+	 * 
+	 * @return the call
+	 */
+	private UnresolvedCall nextOf(String iterator, CodeLocation location) {
+		return new UnresolvedCall(currentCfg, location, CallType.INSTANCE, "", "next", RustFrontend.EVALUATION_ORDER,
+				Untyped.INSTANCE, new RustVariableRef(currentCfg, location, iterator, false));
 	}
 
 	/**

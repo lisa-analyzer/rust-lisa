@@ -75,7 +75,7 @@ public class RustU64Type implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustU64Type.class.getName().hashCode();
 	}
 
 	@Override

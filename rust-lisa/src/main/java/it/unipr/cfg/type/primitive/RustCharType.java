@@ -55,7 +55,7 @@ public class RustCharType implements CharacterType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustCharType.class.getName().hashCode();
 	}
 
 	@Override

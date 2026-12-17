@@ -10,12 +10,15 @@ import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.lattices.ExpressionSet;
+import it.unive.lisa.lattices.heap.allocations.AllocationSite;
 import it.unive.lisa.program.cfg.Parameter;
+import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.program.cfg.statement.call.Call;
 import it.unive.lisa.program.cfg.statement.call.Call.CallType;
 import it.unive.lisa.program.language.parameterassignment.ParameterAssigningStrategy;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.HeapReference;
+import it.unive.lisa.symbolic.value.MemoryPointer;
 import it.unive.lisa.symbolic.value.OutOfScopeIdentifier;
 import it.unive.lisa.symbolic.value.Variable;
 import it.unive.lisa.type.ReferenceType;
@@ -59,9 +62,22 @@ public class RustParameterAssigningStrategy implements ParameterAssigningStrateg
 			AnalysisState<A> prepared = callState.bottomExecution();
 
 			for (SymbolicExpression exp : actual) {
-				HeapReference ref = new HeapReference(new ReferenceType(formal.getStaticType()), exp,
-						call.getLocation());
-				AnalysisState<A> referenceState = analysis.smallStepSemantics(callState, ref, call);
+				exp = unscopePointer(exp, call);
+				AnalysisState<A> referenceState;
+				if (formal.getStaticType() instanceof RustReferenceType && exp instanceof AllocationSite) {
+					// &self or &mut self on a receiver stored in memory (e.g.,
+					// the cell of a local variable): self points to it, while
+					// a heap reference would yield the pointer it contains
+					// (e.g., the one to a struct value, that LiSA copies when
+					// assigned)
+					MemoryPointer pointer = new MemoryPointer(formal.getStaticType(), (AllocationSite) exp,
+							call.getLocation());
+					referenceState = analysis.smallStepSemantics(callState, pointer, call);
+				} else {
+					HeapReference ref = new HeapReference(new ReferenceType(formal.getStaticType()), exp,
+							call.getLocation());
+					referenceState = analysis.smallStepSemantics(callState, ref, call);
+				}
 
 				for (SymbolicExpression e : referenceState.getExecutionExpressions()) {
 					Variable formalId = new Variable(new ReferenceType(formal.getStaticType()), formal.getName(),
@@ -120,14 +136,41 @@ public class RustParameterAssigningStrategy implements ParameterAssigningStrateg
 			throws SemanticException {
 		AnalysisState<A> result = state.bottomExecution();
 
-		for (SymbolicExpression exp : actual)
+		for (SymbolicExpression exp : actual) {
+			exp = unscopePointer(exp, call);
 			if (formal.getStaticType().isInMemoryType()) {
 				Variable formalVariable = new Variable(new ReferenceType(formal.getStaticType()),
 						formal.getName(), formal.getAnnotations(), formal.getLocation());
 				result = result.lub(analysis.assign(state, formalVariable, exp, call));
 			} else
 				result = result.lub(analysis.assign(state, formal.toSymbolicVariable(), exp, call));
+		}
 
 		return result;
+	}
+
+	/**
+	 * Removes the scope of the call from an actual parameter that is a pointer
+	 * to a memory location (e.g., {@code &x}, see
+	 * {@link it.unipr.cfg.expression.RustVariableRef}). Pointers are scoped as
+	 * all the other identifiers, but the memory locations they point to are
+	 * not: the pointer must reach the callee as it is, otherwise the callee
+	 * would not know where it points to.
+	 * 
+	 * @param exp the actual parameter
+	 * @param pp  the program point of the call
+	 * 
+	 * @return the pointer without the scope, if {@code exp} is a scoped
+	 *             pointer, {@code exp} otherwise
+	 * 
+	 * @throws SemanticException if something goes wrong while removing the
+	 *                               scope
+	 */
+	private static SymbolicExpression unscopePointer(SymbolicExpression exp, ProgramPoint pp)
+			throws SemanticException {
+		SymbolicExpression inner = exp;
+		while (inner instanceof OutOfScopeIdentifier)
+			inner = ((OutOfScopeIdentifier) inner).popScope(((OutOfScopeIdentifier) inner).getScope(), pp);
+		return inner instanceof MemoryPointer ? inner : exp;
 	}
 }

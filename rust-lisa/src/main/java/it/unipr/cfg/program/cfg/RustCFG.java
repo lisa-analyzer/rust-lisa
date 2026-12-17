@@ -41,6 +41,13 @@ public class RustCFG extends CFG {
 	private final Collection<Statement> loopConditions = new HashSet<>();
 
 	/**
+	 * The names of the local variables of this cfg whose address is taken
+	 * (e.g., {@code &x}): they are stored in memory cells, see
+	 * {@link it.unipr.cfg.expression.RustVariableRef}.
+	 */
+	private final Set<String> borrowedVariables = new HashSet<>();
+
+	/**
 	 * Yields a CFG from a descriptor.
 	 * 
 	 * @param descriptor the descriptor of this CFG
@@ -69,6 +76,10 @@ public class RustCFG extends CFG {
 
 		getOutgoingEdges(oldNode).forEach(edge -> getNodeList().removeEdge(edge));
 		getNodeList().removeNode(oldNode);
+
+		// the new node takes the place of the old one also as entrypoint
+		if (getEntrypoints().remove(oldNode))
+			getEntrypoints().add(newNode);
 	}
 
 	/**
@@ -196,13 +207,29 @@ public class RustCFG extends CFG {
 		toRemove.forEach(r -> getNodeList().removeEdge(r));
 		toAdd.forEach(a -> getNodeList().addEdge(a));
 
-		// It can happen sometimes that there are no nodes with parent, adding
-		// them
-		getEntrypoints().addAll(
-				getNodes().stream().filter(node -> getIngoingEdges(node).isEmpty()).collect(Collectors.toSet()));
-
 		// Removing nodes that are not in the graph
 		getEntrypoints().removeIf(entry -> !containsNode(entry));
+
+		removeUnreachableNodes();
+	}
+
+	/**
+	 * Removes the nodes that cannot be reached from the entrypoints of this
+	 * cfg, e.g., the statements following a {@code return}: they are never
+	 * executed, hence they are not analyzed.
+	 */
+	private void removeUnreachableNodes() {
+		Set<Statement> reachable = new HashSet<>();
+		Deque<Statement> ws = new LinkedList<>(getEntrypoints());
+		while (!ws.isEmpty()) {
+			Statement current = ws.pop();
+			if (reachable.add(current))
+				followersOf(current).forEach(ws::push);
+		}
+
+		List<Statement> unreachable = getNodes().stream().filter(node -> !reachable.contains(node))
+				.collect(Collectors.toList());
+		unreachable.forEach(getNodeList()::removeNode);
 	}
 
 	/**
@@ -214,6 +241,27 @@ public class RustCFG extends CFG {
 	 */
 	public void addLoopCondition(Statement condition) {
 		loopConditions.add(condition);
+	}
+
+	/**
+	 * Registers a local variable of this cfg whose address is taken.
+	 * 
+	 * @param name the name of the variable
+	 */
+	public void addBorrowedVariable(String name) {
+		borrowedVariables.add(name);
+	}
+
+	/**
+	 * Yields whether the address of the given local variable of this cfg is
+	 * taken somewhere in its body.
+	 * 
+	 * @param name the name of the variable
+	 * 
+	 * @return {@code true} if the address of the variable is taken
+	 */
+	public boolean isBorrowed(String name) {
+		return borrowedVariables.contains(name);
 	}
 
 	/**

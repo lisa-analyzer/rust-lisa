@@ -9,7 +9,7 @@ public class RustTuple extends RustLiSATestExecutor {
 
 	@Test
 	public void testTuple() {
-		TestConfiguration conf = TestHelpers.pointBased("analysis/tuple", "tuple.rs");
+		TestConfiguration conf = TestHelpers.analysis("analysis/tuple", "tuple.rs");
 		perform(conf);
 	}
 }

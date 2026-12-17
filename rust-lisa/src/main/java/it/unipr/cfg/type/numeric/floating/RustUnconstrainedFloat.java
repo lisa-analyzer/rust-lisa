@@ -85,7 +85,7 @@ public class RustUnconstrainedFloat implements NumericType, RustType {
 
 	@Override
 	public int hashCode() {
-		return System.identityHashCode(INSTANCE);
+		return RustUnconstrainedFloat.class.getName().hashCode();
 	}
 
 	@Override
