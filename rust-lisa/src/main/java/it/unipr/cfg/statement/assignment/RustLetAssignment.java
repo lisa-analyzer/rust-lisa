@@ -14,6 +14,7 @@ import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.lattices.heap.allocations.AllocationSite;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
+import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
@@ -83,22 +84,45 @@ public class RustLetAssignment extends BinaryExpression {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
 		AnalysisState<A> assigned = analysis.assign(state, left, right, this);
-		if (left instanceof AllocationSite && getLeft() instanceof RustVariableRef) {
-			// the variable is stored in a memory cell (see RustVariableRef):
-			// the variable points to its cell, so that the cell is not garbage
-			// collected while the variable exists; this is done only once,
-			// as reassigning the pointer would collect the cell
-			AllocationSite cell = (AllocationSite) left;
-			ReferenceType type = new ReferenceType(cell.getStaticType());
-			Variable variable = new Variable(type, ((RustVariableRef) getLeft()).getName(), getLocation());
-			if (!assigned.knowsIdentifier(variable)) {
-				MemoryPointer pointer = new MemoryPointer(type, cell, getLocation());
-				assigned = analysis.assign(assigned, variable, pointer, this)
-						.withExecutionExpressions(assigned.getExecutionExpressions());
-			}
-		}
+		if (left instanceof AllocationSite && getLeft() instanceof RustVariableRef)
+			assigned = rootCell(analysis, assigned, (AllocationSite) left, ((RustVariableRef) getLeft()).getName(),
+					getLocation(), this);
 
 		return checkOwnership(state, assigned, right, analysis);
+	}
+
+	/**
+	 * Makes a variable stored in a memory cell (see {@link RustVariableRef})
+	 * point to its cell, so that the cell is not garbage collected while the
+	 * variable exists. This is done only once, as reassigning the pointer would
+	 * collect the cell.
+	 * 
+	 * @param <A>      the kind of {@link AbstractLattice} produced by the
+	 *                     domain {@code D}
+	 * @param <D>      the kind of {@link AbstractDomain} to run during the
+	 *                     analysis
+	 * @param analysis the analysis
+	 * @param state    the state where the cell has been assigned
+	 * @param cell     the cell of the variable
+	 * @param name     the name of the variable
+	 * @param location the location of the assignment
+	 * @param pp       the program point of the assignment
+	 * 
+	 * @return the state where the variable points to its cell, with the
+	 *             execution expressions of {@code state}
+	 * 
+	 * @throws SemanticException if something goes wrong during the computation
+	 */
+	public static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> rootCell(
+			Analysis<A, D> analysis, AnalysisState<A> state, AllocationSite cell, String name, CodeLocation location,
+			ProgramPoint pp)
+			throws SemanticException {
+		ReferenceType type = new ReferenceType(cell.getStaticType());
+		Variable variable = new Variable(type, name, location);
+		if (state.knowsIdentifier(variable))
+			return state;
+		MemoryPointer pointer = new MemoryPointer(type, cell, location);
+		return analysis.assign(state, variable, pointer, pp).withExecutionExpressions(state.getExecutionExpressions());
 	}
 
 	@Override

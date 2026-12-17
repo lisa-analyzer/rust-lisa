@@ -14,6 +14,7 @@ import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.value.Constant;
 import it.unive.lisa.symbolic.value.operator.binary.LogicalAnd;
 import it.unive.lisa.type.Type;
 
@@ -47,6 +48,13 @@ public class RustAndExpression extends BinaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
+
+		// true && right is right (e.g., in the guard of an arm of a match
+		// whose pattern matches any value, followed by a condition): the
+		// constant true is not decided by the domains, that would not refine
+		// the state on the false branch
+		if (left instanceof Constant && Boolean.TRUE.equals(((Constant) left).getValue()))
+			return analysis.smallStepSemantics(state, right, this);
 
 		AnalysisState<A> result = state.bottomExecution();
 

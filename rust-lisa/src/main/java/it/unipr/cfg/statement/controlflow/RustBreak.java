@@ -22,6 +22,8 @@ import java.util.Objects;
  * (e.g., as the last expression of a block), and its only effect is on the
  * control flow: its outgoing edge is set when the loop is built (see
  * {@link it.unive.lisa.util.frontend.ControlFlowTracker}).
+ *
+ * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
 public class RustBreak extends Expression {
 

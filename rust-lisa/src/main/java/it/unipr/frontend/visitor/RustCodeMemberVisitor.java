@@ -7,7 +7,6 @@ import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 import it.unipr.cfg.expression.RustVariableRef;
 import it.unipr.cfg.expression.binary.RustAccessMemberExpression;
 import it.unipr.cfg.expression.binary.RustArrayAccess;
-import it.unipr.cfg.expression.binary.RustDestructuringExpression;
 import it.unipr.cfg.expression.binary.RustRangeExpression;
 import it.unipr.cfg.expression.binary.RustTupleAccess;
 import it.unipr.cfg.expression.binary.bitwise.RustAndBitwiseExpression;
@@ -38,17 +37,25 @@ import it.unipr.cfg.expression.literal.RustString;
 import it.unipr.cfg.expression.literal.RustStructLiteral;
 import it.unipr.cfg.expression.literal.RustTupleLiteral;
 import it.unipr.cfg.expression.literal.RustUnitLiteral;
-import it.unipr.cfg.expression.literal.enums.RustEnumLiteral;
-import it.unipr.cfg.expression.literal.enums.RustEnumSimpleLiteral;
-import it.unipr.cfg.expression.literal.enums.RustEnumStructLiteral;
-import it.unipr.cfg.expression.literal.enums.RustEnumTupleLiteral;
 import it.unipr.cfg.expression.unary.RustBoxExpression;
 import it.unipr.cfg.expression.unary.RustCastExpression;
 import it.unipr.cfg.expression.unary.RustDerefExpression;
+import it.unipr.cfg.expression.unary.RustDestructuringExpression;
 import it.unipr.cfg.expression.unary.RustDoubleRefExpression;
 import it.unipr.cfg.expression.unary.RustNotExpression;
 import it.unipr.cfg.expression.unary.RustRangeFromExpression;
 import it.unipr.cfg.expression.unary.RustRefExpression;
+import it.unipr.cfg.pattern.RustBindingPattern;
+import it.unipr.cfg.pattern.RustEnumVariantPattern;
+import it.unipr.cfg.pattern.RustLiteralPattern;
+import it.unipr.cfg.pattern.RustOrPattern;
+import it.unipr.cfg.pattern.RustPattern;
+import it.unipr.cfg.pattern.RustRangePattern;
+import it.unipr.cfg.pattern.RustReferencePattern;
+import it.unipr.cfg.pattern.RustStructPattern;
+import it.unipr.cfg.pattern.RustTuplePattern;
+import it.unipr.cfg.pattern.RustUnknownPattern;
+import it.unipr.cfg.pattern.RustWildcardPattern;
 import it.unipr.cfg.program.cfg.RustCFG;
 import it.unipr.cfg.program.cfg.RustCodeMememberDescriptor;
 import it.unipr.cfg.program.cfg.RustParameter;
@@ -65,7 +72,10 @@ import it.unipr.cfg.type.composite.RustForeignType;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.composite.RustStructType;
 import it.unipr.cfg.type.composite.RustTraitType;
+import it.unipr.cfg.type.composite.RustTupleType;
+import it.unipr.cfg.type.composite.enums.RustEnumSimpleVariant;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
+import it.unipr.cfg.type.composite.enums.RustEnumVariant;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.cfg.utils.RustCFGFactory;
 import it.unipr.cfg.utils.keeper.RustAccessResolverKeeper;
@@ -73,9 +83,6 @@ import it.unipr.cfg.utils.keeper.RustArrayAccessKeeper;
 import it.unipr.cfg.utils.keeper.RustAttributeAccessKeeper;
 import it.unipr.cfg.utils.keeper.RustFunctionCallKeeper;
 import it.unipr.cfg.utils.keeper.RustFunctionDecoratorKeeper;
-import it.unipr.cfg.utils.keeper.RustMatchAndKeeper;
-import it.unipr.cfg.utils.keeper.RustMatchKeeper;
-import it.unipr.cfg.utils.keeper.RustMatchOrKeeper;
 import it.unipr.cfg.utils.keeper.RustMethodKeeper;
 import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unipr.cfg.utils.keeper.RustTupleAccessKeeper;
@@ -100,13 +107,13 @@ import it.unive.lisa.program.cfg.edge.FalseEdge;
 import it.unive.lisa.program.cfg.edge.SequentialEdge;
 import it.unive.lisa.program.cfg.edge.TrueEdge;
 import it.unive.lisa.program.cfg.statement.Expression;
-import it.unive.lisa.program.cfg.statement.NaryExpression;
 import it.unive.lisa.program.cfg.statement.NoOp;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.VariableRef;
 import it.unive.lisa.program.cfg.statement.call.Call.CallType;
 import it.unive.lisa.program.cfg.statement.call.UnresolvedCall;
 import it.unive.lisa.program.cfg.statement.global.AccessGlobal;
+import it.unive.lisa.program.cfg.statement.literal.Literal;
 import it.unive.lisa.program.cfg.statement.literal.NullLiteral;
 import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
@@ -124,6 +131,7 @@ import java.util.stream.Collectors;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
 import org.apache.commons.lang3.tuple.Pair;
@@ -163,6 +171,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * the innermost loop on top
 	 */
 	private final Deque<ControlFlowTracker> loops = new LinkedList<>();
+
+	/**
+	 * The number of variables holding the scrutinee of a {@code match} built so
+	 * far, used to give each {@code match} its own variable
+	 */
+	private int scrutinees = 0;
 
 	/**
 	 * Current control-flow graph to which code members should be added.
@@ -1246,301 +1260,251 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	@Override
-	public Expression visitPat(PatContext ctx) {
+	public RustPattern visitPat(PatContext ctx) {
 		if (ctx.pat_no_mut() != null)
 			return visitPat_no_mut(ctx.pat_no_mut());
 
-		String name = ctx.ident().getText();
-
-		if (ctx.pat() != null)
-			// TODO Ignoring the meaning of ('@' pat)? part for now
-			return visitPat(ctx.pat());
-
-		return new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, true);
+		// 'mut' ident ('@' pat)?
+		return new RustBindingPattern(locationOf(ctx, filePath), ctx.ident().getText(), true, false,
+				ctx.pat() == null ? null : visitPat(ctx.pat()));
 	}
 
 	@Override
-	public Expression visitPat_no_mut(Pat_no_mutContext ctx) {
+	public RustPattern visitPat_no_mut(Pat_no_mutContext ctx) {
+		CodeLocation location = locationOf(ctx, filePath);
+
 		if (ctx.pat_lit() != null)
 			return visitPat_lit(ctx.pat_lit());
 
+		if (ctx.pat_range_end().size() == 2) {
+			RustPattern low = visitPat_range_end(ctx.pat_range_end(0));
+			RustPattern high = visitPat_range_end(ctx.pat_range_end(1));
+			if (low instanceof RustLiteralPattern && high instanceof RustLiteralPattern)
+				return new RustRangePattern(location, (RustLiteralPattern) low, (RustLiteralPattern) high,
+						ctx.getChild(1).getText().equals("..."));
+			// TODO the bounds are paths (e.g., constants)
+			return new RustUnknownPattern(location, ctx.getText(), List.of());
+		}
+
 		if (ctx.ident() != null) {
+			// 'ref'? ident ('@' pat)? | 'ref' 'mut' ident ('@' pat)?
 			String name = ctx.ident().getText();
-			Expression var = new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, false);
-
-			if (ctx.pat() != null) {
-				// TODO skipping the meaning of ('@' pat)?
-				Expression pat = visitPat(ctx.pat());
-			}
-
-			if (ctx.getChild(0) != null && ctx.getChild(0).getText().equals("ref"))
-				if (ctx.getChild(1) != null && ctx.getChild(1).getText().equals("mut"))
-					return new RustRefExpression(currentCfg, locationOf(ctx, filePath),
-							new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, true), false);
-				else
-					return new RustRefExpression(currentCfg, locationOf(ctx, filePath),
-							new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, false), false);
-			else
-				return var;
+			boolean byReference = ctx.getChild(0).getText().equals("ref");
+			boolean mutable = byReference && ctx.getChild(1).getText().equals("mut");
+			RustPattern subPattern = ctx.pat() == null ? null : visitPat(ctx.pat());
+			if (!byReference && subPattern == null && Character.isUpperCase(name.charAt(0)))
+				// TODO the grammar parses a path made of a single identifier
+				// (e.g., a constant, or a variant brought into scope like None)
+				// as a variable: they are told apart by their case, as
+				// variables are named in snake case, but the values matching
+				// the path are unknown
+				return new RustUnknownPattern(location, name, List.of());
+			return new RustBindingPattern(location, name, mutable, byReference, subPattern);
 		}
 
-		if (ctx.pat() != null) {
-			if (ctx.pat_fields() != null) {
-				Expression name = visitPath(ctx.path());
-				List<Pair<String, Expression>> fields = visitPat_fields(ctx.pat_fields());
-
-				List<String> fieldNames = new ArrayList<>();
-				List<Expression> fieldValues = new ArrayList<>();
-				for (Pair<String, Expression> field : fields) {
-					fieldNames.add(field.getLeft());
-					fieldValues.add(field.getRight());
-				}
-
-				RustStructType struct = RustStructType.lookup(name.toString(), unit);
-
-				return new RustStructLiteral(currentCfg, locationOf(ctx, filePath), struct,
-						fieldNames.toArray(new String[0]),
-						fieldValues.toArray(new Expression[0]));
-			}
-
-			// The grammar says there is a bug here, skipping
-			return null;
-		}
-
-		if (ctx.path() != null && ctx.macro_tail() == null) {
-			Expression path = visitPath(ctx.path());
-			AccessGlobal accessedPath = (AccessGlobal) path;
-			String typeName = accessedPath.getContainer().getName();
-			String variantName = accessedPath.getTarget().getName();
-
-			// It is safe to leave this result = null because it is meant to be
-			// used only in the two cases below
-			Expression result = null;
-
-			if (ctx.children.size() > 1) {
-				if (ctx.children.get(1).getText().equals("(")) {
-					if (ctx.pat_list_with_dots() != null) {
-						List<Expression> lhs = visitPat_list_with_dots(ctx.pat_list_with_dots());
-
-						RustEnumType enumType = RustEnumType.get(typeName);
-						if (RustEnumType.has(typeName)) {
-							result = new RustEnumTupleLiteral(currentCfg, locationOf(ctx, filePath),
-									lhs.toArray(new Expression[0]), variantName, enumType);
-						}
-					}
-				}
-
-				if (ctx.children.get(1).getText().equals("{")) {
-					if (ctx.pat_fields() != null) {
-						List<Pair<String, Expression>> fields = visitPat_fields(ctx.pat_fields());
-
-						List<String> fieldNames = new ArrayList<>();
-						List<Expression> fieldValues = new ArrayList<>();
-						for (Pair<String, Expression> field : fields) {
-							fieldNames.add(field.getLeft());
-							fieldValues.add(field.getRight());
-						}
-
-						RustEnumType enumType = RustEnumType.get(typeName);
-
-						if (RustEnumType.has(typeName)) {
-							result = new RustEnumStructLiteral(
-									currentCfg, locationOf(ctx, filePath), fieldNames.toArray(new String[0]),
-									fieldValues.toArray(new Expression[0]), variantName, enumType);
-						}
-					}
-				}
-
-				// Check if field are assignable
-				Type type = result.getStaticType();
-				RustEnumUnit ecu = ((RustEnumType) type).getUnit();
-				@SuppressWarnings("unchecked")
-				// This cast is safe because there are 3 types of
-				// RustEnumLiteral, two of them use NaryExpression,
-				// which are the exact ones that are matched here. The remaining
-				// one uses String but it is checked, but because of that is
-				// treated differently and not here
-				RustEnumLiteral<NaryExpression> literalVariant = (RustEnumLiteral<NaryExpression>) result;
-
-				boolean fieldMatched = ecu.getVariants().stream()
-						.anyMatch(variant -> literalVariant.isInstanceOf(variant));
-
-				if (!fieldMatched)
-					throw new UnsupportedOperationException("Use of undeclared struct field in " + result);
-
-				return result;
-			}
-
-			if (ctx.macro_tail() != null) {
-				List<Expression> macroTail = visitMacro_tail(ctx.macro_tail());
-
-				return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null,
-						path.toString() + "!", RustFrontend.EVALUATION_ORDER, callType(path.toString() + "!"),
-						macroTail.toArray(new Expression[0]));
-
-			}
-
-			// Simple enum variant case
-			RustEnumType enumType = RustEnumType.get(typeName);
-			RustEnumSimpleLiteral esl = new RustEnumSimpleLiteral(currentCfg, locationOf(ctx, filePath), variantName,
-					enumType);
-
-			// Check if field are assignable
-			boolean fieldMatched = enumType.getUnit().getVariants().stream()
-					.anyMatch(variant -> esl.isInstanceOf(variant));
-
-			if (!fieldMatched)
-				throw new UnsupportedOperationException("Use of undeclared struct field in " + esl);
-
-			return esl;
-		}
+		if (ctx.path() != null)
+			return pathPattern(ctx);
 
 		switch (ctx.getChild(0).getText()) {
 		case "_":
-			// This is often used as a placeholder but has different meaning
-			// depending on the caller function
-			return new VariableRef(currentCfg, locationOf(ctx, filePath), "_");
+			return new RustWildcardPattern(location);
 		case "(":
-			return visitPat_list_with_dots(ctx.pat_list_with_dots()).get(0);
+			if (ctx.pat_list_with_dots() == null)
+				// the unit value
+				return new RustTuplePattern(location, List.of());
+
+			List<RustPattern> elements = visitPat_list_with_dots(ctx.pat_list_with_dots());
+			if (ctx.pat_list_with_dots().pat_list_dots_tail() != null)
+				// TODO the elements after '..' are the last ones of the tuple,
+				// whose length is unknown here
+				return new RustUnknownPattern(location, ctx.getText(), elements);
+			// (p) is p, while (p,) is a tuple
+			if (elements.size() == 1 && ctx.pat_list_with_dots().getChildCount() == 1)
+				return elements.get(0);
+			return new RustTuplePattern(location, elements);
 		case "[":
-			return visitPat_elt_list(ctx.pat_elt_list());
+			// TODO slice patterns
+			return new RustUnknownPattern(location, ctx.getText(),
+					ctx.pat_elt_list() == null ? List.of() : visitPat_elt_list(ctx.pat_elt_list()));
 		case "&":
-			if (ctx.getChild(1).getText().equals("mut"))
-				return new RustRefExpression(currentCfg, locationOf(ctx, filePath), visitPat(ctx.pat()), true);
-
-			return visitPat_no_mut(ctx.pat_no_mut());
 		case "&&":
-			if (ctx.getChild(1).getText().equals("mut"))
-				return new RustDoubleRefExpression(currentCfg, locationOf(ctx, filePath), visitPat(ctx.pat()), true);
-
-			return new RustDoubleRefExpression(currentCfg, locationOf(ctx, filePath), visitPat_no_mut(ctx.pat_no_mut()),
-					false);
+			boolean mutable = ctx.getChild(1).getText().equals("mut");
+			RustPattern pattern = new RustReferencePattern(location,
+					mutable ? visitPat(ctx.pat()) : visitPat_no_mut(ctx.pat_no_mut()), mutable);
+			// && p is & & p
+			return ctx.getChild(0).getText().equals("&&") ? new RustReferencePattern(location, pattern, false)
+					: pattern;
 		case "box":
-			return new RustBoxExpression(currentCfg, locationOf(ctx, filePath), visitPat(ctx.pat()));
+			// TODO boxes are unknown values (see RustBoxExpression)
+			return new RustUnknownPattern(location, ctx.getText(), List.of(visitPat(ctx.pat())));
 		default:
-			// TODO need to implement the other cases:
-			// pat_no_mut
-			// : pat_range_end '...' pat_range_end
-			// | pat_range_end '..' pat_range_end
-			return null;
+			throw new UnsupportedOperationException("Unsupported pattern: " + ctx.getText());
 		}
 	}
 
-	@Override
-	public Object visitPat_range_end(Pat_range_endContext ctx) {
-		// TODO Auto-generated method stub
-		return null;
-	}
+	/**
+	 * Yields the pattern starting with a path: a variant of an enum (e.g.,
+	 * {@code Color::Red}, {@code Color::RGB(r, g, b)} or {@code Message::Move {
+	 * x, y }}), a struct (e.g., {@code Point { x, y }}) or a macro.
+	 * 
+	 * @param ctx the pattern
+	 * 
+	 * @return the pattern
+	 */
+	private RustPattern pathPattern(Pat_no_mutContext ctx) {
+		CodeLocation location = locationOf(ctx, filePath);
+		if (ctx.macro_tail() != null)
+			return new RustUnknownPattern(location, ctx.getText(), List.of());
 
-	@Override
-	public Expression visitPat_lit(Pat_litContext ctx) {
-		Expression lit = visitLit(ctx.lit());
-		if (ctx.getChild(0).getText().equals("-"))
-			return new RustMinusExpression(currentCfg, locationOf(ctx, filePath), lit);
+		String[] segments = ctx.path().getText().split("::");
+		String name = segments[segments.length - 1];
+		String delimiter = ctx.getChildCount() > 1 ? ctx.getChild(1).getText() : "";
 
-		return lit;
-	}
-
-	@Override
-	public Expression visitPat_list(Pat_listContext ctx) {
-		// TODO figure out what to do here
-		for (PatContext patContext : ctx.pat()) {
-
-		}
-		return null;
-	}
-
-	@Override
-	public List<Expression> visitPat_list_with_dots(Pat_list_with_dotsContext ctx) {
-		if (ctx.pat() != null && ctx.pat().size() > 0) {
-
-			List<Expression> exprs = new ArrayList<>();
-			for (PatContext patContext : ctx.pat()) {
-				Expression path = visitPat(patContext);
-				exprs.add(path);
+		// the patterns of the elements (path(...)) or of the fields
+		// (path{...}), and whether some are omitted with '..'
+		List<String> fields = null;
+		List<RustPattern> patterns = new ArrayList<>();
+		boolean rest = false;
+		if (delimiter.equals("(") && ctx.pat_list_with_dots() != null) {
+			patterns = visitPat_list_with_dots(ctx.pat_list_with_dots());
+			rest = ctx.pat_list_with_dots().pat_list_dots_tail() != null;
+		} else if (delimiter.equals("{")) {
+			fields = new ArrayList<>();
+			if (ctx.pat_fields() != null) {
+				for (Pair<String, RustPattern> field : visitPat_fields(ctx.pat_fields())) {
+					fields.add(field.getLeft());
+					patterns.add(field.getRight());
+				}
+				rest = ctx.pat_fields().children.stream().anyMatch(c -> c.getText().equals(".."));
 			}
-			if (ctx.pat_list_dots_tail() != null) {
-				exprs.addAll(visitPat_list_dots_tail(ctx.pat_list_dots_tail()));
-			}
-
-			return exprs;
 		}
 
+		String enumName = segments.length > 1 ? segments[segments.length - 2] : null;
+		if (enumName != null && RustEnumType.has(enumName)) {
+			RustEnumType enumType = RustEnumType.get(enumName);
+			if (!hasVariant(enumType, delimiter, name, fields, patterns.size(), rest))
+				throw new UnsupportedOperationException("Use of undeclared struct field in " + ctx.getText());
+			return new RustEnumVariantPattern(location, enumType, name, fields, patterns);
+		}
+
+		if (fields != null && segments.length == 1 && RustStructType.has(name))
+			return new RustStructPattern(location, RustStructType.get(name), fields, patterns);
+
+		// TODO e.g., Some(x), or a tuple struct
+		return new RustUnknownPattern(location, ctx.getText(), patterns);
+	}
+
+	/**
+	 * Yields whether an enum has a variant matching a pattern.
+	 * 
+	 * @param enumType  the enum
+	 * @param delimiter the delimiter after the path of the pattern: {@code (}
+	 *                      for a tuple variant, <code>{</code> for a struct
+	 *                      variant, nothing for a simple variant
+	 * @param name      the name of the variant
+	 * @param fields    the fields of a struct variant
+	 * @param elements  the number of elements of a tuple variant
+	 * @param rest      whether some elements or fields are omitted with
+	 *                      {@code ..}
+	 * 
+	 * @return whether the enum has such variant
+	 */
+	private static boolean hasVariant(RustEnumType enumType, String delimiter, String name, List<String> fields,
+			int elements, boolean rest) {
+		// TODO the variants of tuples and structs do not record their names
+		for (RustEnumVariant variant : enumType.getUnit().getVariants())
+			if (delimiter.equals("(") && variant instanceof RustTupleType) {
+				int size = ((RustTupleType) variant).getTypes().size();
+				if (rest ? elements <= size : elements == size)
+					return true;
+			} else if (delimiter.equals("{") && variant instanceof RustStructType) {
+				Set<String> names = ((RustStructType) variant).getUnit().getInstanceGlobals(false).stream()
+						.map(Global::getName).collect(Collectors.toSet());
+				if (names.containsAll(fields) && (rest || names.size() == fields.size()))
+					return true;
+			} else if (delimiter.isEmpty() && variant instanceof RustEnumSimpleVariant
+					&& ((RustEnumSimpleVariant) variant).getName().equals(name))
+				return true;
+		return false;
+	}
+
+	@Override
+	public RustPattern visitPat_range_end(Pat_range_endContext ctx) {
+		if (ctx.pat_lit() != null)
+			return visitPat_lit(ctx.pat_lit());
+		// TODO a path (e.g., a constant)
+		return new RustUnknownPattern(locationOf(ctx, filePath), ctx.getText(), List.of());
+	}
+
+	@Override
+	public RustLiteralPattern visitPat_lit(Pat_litContext ctx) {
+		Expression literal = visitLit(ctx.lit());
+		if (!(literal instanceof Literal<?>))
+			throw new UnsupportedOperationException("Unsupported literal pattern: " + ctx.getText());
+		return new RustLiteralPattern(locationOf(ctx, filePath), (Literal<?>) literal,
+				ctx.getChild(0).getText().equals("-"));
+	}
+
+	@Override
+	public List<RustPattern> visitPat_list(Pat_listContext ctx) {
+		List<RustPattern> result = new ArrayList<>();
+		for (PatContext pat : ctx.pat())
+			result.add(visitPat(pat));
+		return result;
+	}
+
+	@Override
+	public List<RustPattern> visitPat_list_with_dots(Pat_list_with_dotsContext ctx) {
+		List<RustPattern> result = new ArrayList<>();
+		for (PatContext pat : ctx.pat())
+			result.add(visitPat(pat));
 		if (ctx.pat_list_dots_tail() != null)
-			return visitPat_list_dots_tail(ctx.pat_list_dots_tail());
-
-		// Unreachable
-		return null;
-	}
-
-	@Override
-	public List<Expression> visitPat_list_dots_tail(Pat_list_dots_tailContext ctx) {
-		List<Expression> result = new ArrayList<>();
-
-		// TODO Missing Range Operator insertion here
-
-		if (ctx.pat_list() != null)
-			result.add(visitPat_list(ctx.pat_list()));
-
+			result.addAll(visitPat_list_dots_tail(ctx.pat_list_dots_tail()));
 		return result;
 	}
 
 	@Override
-	public Expression visitPat_elt(Pat_eltContext ctx) {
-		if (ctx.pat() != null)
-			return visitPat(ctx.pat());
-		// TODO figure out what to do in the other case
-		return null;
+	public List<RustPattern> visitPat_list_dots_tail(Pat_list_dots_tailContext ctx) {
+		// the patterns after '..'
+		return ctx.pat_list() == null ? new ArrayList<>() : visitPat_list(ctx.pat_list());
 	}
 
 	@Override
-	public Expression visitPat_elt_list(Pat_elt_listContext ctx) {
-		for (Pat_eltContext patContext : ctx.pat_elt()) {
-			// TODO figure out what to do here
-			Expression pat = visitPat_elt(patContext);
-		}
-
-		return null;
-	}
-
-	@Override
-	public List<Pair<String, Expression>> visitPat_fields(Pat_fieldsContext ctx) {
-		// TODO Skipping ".." first production
-		// TODO Skipping all the terminal symbols in the second production
-
-		List<Pair<String, Expression>> result = new ArrayList<>();
-		for (Pat_fieldContext pfCtx : ctx.pat_field()) {
-			result.add(visitPat_field(pfCtx));
-		}
-
+	public List<RustPattern> visitPat_elt_list(Pat_elt_listContext ctx) {
+		List<RustPattern> result = new ArrayList<>();
+		for (Pat_eltContext element : ctx.pat_elt())
+			if (element.pat() != null)
+				result.add(visitPat(element.pat()));
 		return result;
 	}
 
 	@Override
-	public Pair<String, Expression> visitPat_field(Pat_fieldContext ctx) {
+	public List<Pair<String, RustPattern>> visitPat_fields(Pat_fieldsContext ctx) {
+		List<Pair<String, RustPattern>> result = new ArrayList<>();
+		for (Pat_fieldContext field : ctx.pat_field())
+			result.add(visitPat_field(field));
+		return result;
+	}
+
+	@Override
+	public Pair<String, RustPattern> visitPat_field(Pat_fieldContext ctx) {
 		String name = ctx.ident().getText();
-		Expression value = null;
 
-		if (ctx.pat() != null) {
-			value = visitPat(ctx.pat());
-			return Pair.of(name, value);
-		}
+		// ident ':' pat
+		if (ctx.pat() != null)
+			return Pair.of(name, visitPat(ctx.pat()));
 
-		if (ctx.getChild(3) != null && ctx.getChild(3).getText().equals("mut"))
-			value = new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, true);
-		else
-			value = new RustVariableRef(currentCfg, locationOf(ctx, filePath), name, false);
-
-		// The "ref" on the lhs of an expression is equivalent to a "&" on the
-		// rhs
-		// https://doc.rust-lang.org/rust-by-example/scope/borrow/ref.html
-		if (ctx.getChild(2) != null && ctx.getChild(2).getText().equals("ref"))
-			value = new RustRefExpression(currentCfg, locationOf(ctx, filePath), value, false);
-
-		if (ctx.getChild(1) != null && ctx.getChild(1).getText().equals("box"))
-			value = new RustBoxExpression(currentCfg, locationOf(ctx, filePath), value);
-
-		return Pair.of(name, value);
+		// 'box'? 'ref'? 'mut'? ident, binding the field to a variable with the
+		// same name
+		CodeLocation location = locationOf(ctx, filePath);
+		Set<String> modifiers = ctx.children.subList(0, ctx.getChildCount() - 1).stream().map(ParseTree::getText)
+				.collect(Collectors.toSet());
+		RustPattern binding = new RustBindingPattern(location, name, modifiers.contains("mut"),
+				modifiers.contains("ref"), null);
+		if (modifiers.contains("box"))
+			// TODO boxes are unknown values (see RustBoxExpression)
+			return Pair.of(name, new RustUnknownPattern(location, ctx.getText(), List.of(binding)));
+		return Pair.of(name, binding);
 	}
 
 	@Override
@@ -1714,15 +1678,25 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		}
 
 		if (ctx.pat() != null) {
-			Expression lhs = visitPat(ctx.pat());
+			RustPattern pattern = visitPat(ctx.pat());
+			boolean variable = pattern instanceof RustBindingPattern && ((RustBindingPattern) pattern).isVariable();
 
 			Type type = (ctx.ty() == null ? Untyped.INSTANCE : visitTy(ctx.ty()));
 
 			// TODO do not take into account the attr part for now
 			if (ctx.expr() != null) {
 				Expression rhs = visitExpr(ctx.expr());
-				if (lhs instanceof RustVariableRef && rhs instanceof RustArrayLiteral
-						&& type instanceof RustArrayType) {
+				if (!variable) {
+					// a pattern (e.g., let (a, b) = t;): its variables are
+					// bound
+					// by destructuring the value
+					RustDestructuringExpression destructuring = new RustDestructuringExpression(currentCfg,
+							locationOf(ctx, filePath), rhs, pattern);
+					currentCfg.addNode(destructuring);
+					return Pair.of(destructuring, destructuring);
+				}
+
+				if (rhs instanceof RustArrayLiteral && type instanceof RustArrayType) {
 					Type innerType = ((RustArrayType) type).getInnerType();
 					((RustArrayLiteral) rhs).setInnerTypeCastTo(innerType);
 				}
@@ -1730,12 +1704,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				if (type.equals(Untyped.INSTANCE) && !rhs.getStaticType().equals(Untyped.INSTANCE))
 					type = rhs.getStaticType();
 
-				VariableRef var;
-				if (lhs instanceof RustVariableRef) {
-					RustVariableRef v = (RustVariableRef) lhs;
-					var = new RustVariableRef(currentCfg, locationOf(ctx, filePath), v.getName(), v.isMutable(), type);
-				} else
-					throw new UnsupportedOperationException("Unsupported translation: " + ctx.getText());
+				RustBindingPattern binding = (RustBindingPattern) pattern;
+				VariableRef var = new RustVariableRef(currentCfg, locationOf(ctx, filePath), binding.getName(),
+						binding.isMutable(), type);
 
 				RustLetAssignment assigment = new RustLetAssignment(currentCfg, locationOf(ctx, filePath), var, rhs);
 				currentCfg.addNode(assigment);
@@ -1743,7 +1714,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				return Pair.of(assigment, assigment);
 			}
 
-			VariableRef var = new VariableRef(currentCfg, locationOf(ctx, filePath), lhs.toString(), type);
+			// TODO a declaration without initializer of a pattern other than
+			// a variable
+			String name = variable ? ((RustBindingPattern) pattern).getName() : pattern.toString();
+			VariableRef var = new VariableRef(currentCfg, locationOf(ctx, filePath), name, type);
 			currentCfg.addNode(var);
 			return Pair.of(var, var);
 		}
@@ -1807,57 +1781,54 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		} else if (ctx.children.get(0).getText().equals("match")) {
 			Expression expression = visitExpr_no_struct(ctx.expr_no_struct());
 
+			// the scrutinee is evaluated once: a variable is read by the guard
+			// of each arm, any other expression is stored in a variable of its
+			// own first
+			RustVariableRef scrutinee;
+			Statement scrutineeAssignment = null;
+			if (expression instanceof RustVariableRef)
+				scrutinee = (RustVariableRef) expression;
+			else {
+				scrutinee = new RustVariableRef(currentCfg, expression.getLocation(),
+						"RUSTLISA_MATCH_" + scrutinees++, false);
+				scrutineeAssignment = new RustLetAssignment(currentCfg, expression.getLocation(), scrutinee,
+						expression);
+				currentCfg.addNode(scrutineeAssignment);
+			}
+
 			NoOp ending = new NoOp(currentCfg, locationOf(ctx, filePath));
 			currentCfg.addNode(ending);
 
 			// TODO skipping expr_inner_attrs?
 			if (ctx.match_arms() != null) {
-				List<Triple<List<RustMatchKeeper>, Statement, Statement>> matchArms = visitMatch_arms(ctx.match_arms());
+				List<Triple<Pair<RustPattern, Expression>, Statement, Statement>> matchArms = visitMatch_arms(
+						ctx.match_arms());
 
 				List<Triple<Expression, Statement, Statement>> resolvedMatchArms = new LinkedList<>();
-				for (Triple<List<RustMatchKeeper>, Statement, Statement> arm : matchArms) {
+				for (Triple<Pair<RustPattern, Expression>, Statement, Statement> arm : matchArms) {
+					RustPattern pattern = arm.getLeft().getLeft();
+					Expression condition = arm.getLeft().getRight();
+					CodeLocation location = pattern.getLocation();
 
-					Expression guardAccumulator = arm.getLeft().get(0).get();
-					/*
-					 * A condition inside a match arm can be a '_' (underscore),
-					 * which is a catch-all. Since the grammar parses the
-					 * underscore with the same rules that uses to parse
-					 * variable identifiers, here we can check the variable
-					 * type; if it is a VariableRef with identifier as "_", then
-					 * we are sure that this is a catch-all. We substitute it
-					 * with a RustBoolean true.
-					 */
-					if (!(guardAccumulator instanceof VariableRef
-							&& ((VariableRef) guardAccumulator).getName().equals("_")))
-						guardAccumulator = new RustEqualExpression(currentCfg, locationOf(ctx, filePath), expression,
-								guardAccumulator);
-
-					for (RustMatchKeeper guard : arm.getLeft().subList(1, arm.getLeft().size())) {
-						if (guard instanceof RustMatchOrKeeper) {
-							Expression equality;
-							if (guard.get() instanceof VariableRef
-									&& ((VariableRef) guard.get()).getName().equals("_")) {
-								equality = new RustBoolean(currentCfg, locationOf(ctx, filePath), true);
-							} else {
-								equality = new RustEqualExpression(currentCfg, locationOf(ctx, filePath), expression,
-										guard.get());
-							}
-
-							guardAccumulator = new RustOrExpression(currentCfg, locationOf(ctx, filePath),
-									guardAccumulator, equality);
-						} else { // RustMatchAndKeeper
-							if (guardAccumulator instanceof VariableRef
-									&& ((VariableRef) guardAccumulator).getName().equals("_")) {
-								guardAccumulator = new RustBoolean(currentCfg, locationOf(ctx, filePath), true);
-							}
-
-							guardAccumulator = new RustAndExpression(currentCfg, locationOf(ctx, filePath),
-									guardAccumulator, guard.get());
-						}
+					Expression guard;
+					if (condition == null && pattern instanceof RustWildcardPattern)
+						// '_': the arm is always taken, there is no guard (see
+						// below)
+						guard = new VariableRef(currentCfg, location, "_");
+					else {
+						// the scrutinee is destructured by the pattern of the
+						// arm, binding its variables before the condition is
+						// evaluated
+						guard = new RustDestructuringExpression(currentCfg, location,
+								new RustVariableRef(currentCfg, location, scrutinee.getName(), scrutinee.isMutable(),
+										scrutinee.getStaticType()),
+								pattern);
+						if (condition != null)
+							guard = new RustAndExpression(currentCfg, condition.getLocation(), guard, condition);
 					}
 
-					currentCfg.addNode(guardAccumulator);
-					resolvedMatchArms.add(Triple.of(guardAccumulator, arm.getMiddle(), arm.getRight()));
+					currentCfg.addNode(guard);
+					resolvedMatchArms.add(Triple.of(guard, arm.getMiddle(), arm.getRight()));
 				}
 
 				// Connect all (except the last one) nodes to the right side of
@@ -1865,10 +1836,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				for (int i = 0; i < resolvedMatchArms.size() - 1; ++i) {
 					Triple<Expression, Statement, Statement> currentArm = resolvedMatchArms.get(i);
 
-					currentCfg.addEdge(new TrueEdge(currentArm.getLeft(), currentArm.getMiddle()));
+					// a pattern matching any value (with no condition) always
+					// takes its arm
+					boolean irrefutable = isIrrefutable(currentArm.getLeft());
+					currentCfg.addEdge(irrefutable ? new SequentialEdge(currentArm.getLeft(), currentArm.getMiddle())
+							: new TrueEdge(currentArm.getLeft(), currentArm.getMiddle()));
 
-					if (currentArm.getLeft() instanceof VariableRef
-							&& ((VariableRef) currentArm.getLeft()).getName().equals("_")) {
+					if (irrefutable || isCatchAll(currentArm.getLeft())) {
 						// Since we found a catch-all, we remove all the
 						// remaining dangling arms
 						for (Triple<Expression, Statement, Statement> danglingArm : resolvedMatchArms.subList(i + 1,
@@ -1914,10 +1888,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 					currentCfg.getNodeList().removeNode(lastGuard);
 
-				} else {
+				} else if (isIrrefutable(lastGuard))
+					// the pattern matches any value: the arm is always taken
+					currentCfg.addEdge(new SequentialEdge(lastGuard, lastMiddle));
+				else {
 					// Otherwise, we just connect the node to the ending NoOp
 					// node
-					currentCfg.addEdge(new TrueEdge(lastGuard, matchArms.get(matchArms.size() - 1).getMiddle()));
+					currentCfg.addEdge(new TrueEdge(lastGuard, lastMiddle));
 					currentCfg.addEdge(new FalseEdge(lastGuard, ending));
 				}
 				// Connect all the end of the block to the noOp
@@ -1928,6 +1905,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 						: resolvedMatchArms.get(0).getLeft();
 				lastStmt = ending;
 
+				if (scrutineeAssignment != null) {
+					currentCfg.addEdge(new SequentialEdge(scrutineeAssignment, firstStmt));
+					firstStmt = scrutineeAssignment;
+				}
+
+			} else if (scrutineeAssignment != null) {
+				firstStmt = scrutineeAssignment;
+				lastStmt = scrutineeAssignment;
 			} else {
 				currentCfg.addNode(expression);
 				firstStmt = expression;
@@ -1985,11 +1970,18 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			// from: the pattern, the iterable, 'in' (for the call to next()
 			// at the end of each iteration) and 'for' (for the guard)
 
-			// Note that this is enforced by the semantics to be a (list of)
-			// identifiers.
-			// TODO For now we can assume this is just a single identifier.
-			String name = visitPat(ctx.pat()).toString();
+			// the elements are bound to the variable of the pattern, if it is
+			// just a variable, or to a variable of their own, that is
+			// destructured by the pattern at the beginning of each iteration
+			// (if the pattern binds some variable), at its first token
+			RustPattern pattern = visitPat(ctx.pat());
+			boolean variable = pattern instanceof RustBindingPattern && ((RustBindingPattern) pattern).isVariable();
+			boolean destructure = !variable && !pattern.getBindings().isEmpty();
+			Token patStart = ctx.pat().getStart();
+			CodeLocation patStartLocation = new SourceCodeLocation(filePath, patStart.getLine(),
+					patStart.getCharPositionInLine());
 			String iterator = "RUSTLISA_FRESH_" + iterators++;
+			String name = variable ? ((RustBindingPattern) pattern).getName() : "RUSTLISA_FRESH_" + iterators++;
 
 			CodeLocation forLocation = locationOf(ctx, filePath);
 			CodeLocation patLocation = locationOf(ctx.pat(), filePath);
@@ -2031,7 +2023,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			NoOp noOp = new NoOp(currentCfg, forLocation);
 			currentCfg.addNode(noOp);
 
-			currentCfg.addEdge(new TrueEdge(guard, body.getLeft()));
+			if (!destructure)
+				currentCfg.addEdge(new TrueEdge(guard, body.getLeft()));
+			else {
+				Expression destructuring = new RustDestructuringExpression(currentCfg, patStartLocation,
+						new RustVariableRef(currentCfg, patStartLocation, name, true), pattern);
+				currentCfg.addNode(destructuring);
+				currentCfg.addEdge(new TrueEdge(guard, destructuring));
+				currentCfg.addEdge(new SequentialEdge(destructuring, body.getLeft()));
+			}
 			currentCfg.addEdge(new FalseEdge(guard, noOp));
 
 			Expression increment = new RustAssignment(currentCfg, inLocation,
@@ -2088,10 +2088,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	@Override
 	public Expression visitCond_or_pat(Cond_or_patContext ctx) {
 		if (ctx.getChild(0).getText().equals("let")) {
-			Expression pat = visitPat(ctx.pat());
+			RustPattern pattern = visitPat(ctx.pat());
 			Expression expr = visitExpr(ctx.expr());
 
-			return new RustDestructuringExpression(currentCfg, locationOf(ctx, filePath), pat, expr);
+			return new RustDestructuringExpression(currentCfg, locationOf(ctx, filePath), expr, pattern);
 		}
 
 		return visitExpr_no_struct(ctx.expr_no_struct());
@@ -2103,21 +2103,21 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	@Override
-	public List<Triple<List<RustMatchKeeper>, Statement, Statement>> visitMatch_arms(Match_armsContext ctx) {
+	public List<Triple<Pair<RustPattern, Expression>, Statement, Statement>> visitMatch_arms(Match_armsContext ctx) {
 
-		// A list of: a list of guards, body.getLeft and body.getRight
-		List<Triple<List<RustMatchKeeper>, Statement, Statement>> match = new ArrayList<>();
+		// A list of: the pattern and the condition (if any), body.getLeft and
+		// body.getRight
+		List<Triple<Pair<RustPattern, Expression>, Statement, Statement>> match = new ArrayList<>();
 
-		List<RustMatchKeeper> guards = visitMatch_arm_intro(ctx.match_arm_intro());
+		Pair<RustPattern, Expression> guard = visitMatch_arm_intro(ctx.match_arm_intro());
 
 		if (ctx.blocky_expr() != null) {
 			Pair<Statement, Statement> body = visitBlocky_expr(ctx.blocky_expr());
-			match.add(Triple.of(guards, body.getLeft(), body.getRight()));
+			match.add(Triple.of(guard, body.getLeft(), body.getRight()));
 		} else {
 			Expression expr = visitExpr(ctx.expr());
 			currentCfg.addNode(expr);
-			Triple<List<RustMatchKeeper>, Statement, Statement> exprTriple = Triple.of(guards, expr, expr);
-			match.add(exprTriple);
+			match.add(Triple.of(guard, expr, expr));
 		}
 
 		if (ctx.match_arms() != null)
@@ -2127,30 +2127,32 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	@Override
-	public List<RustMatchKeeper> visitMatch_arm_intro(Match_arm_introContext ctx) {
-		List<RustMatchKeeper> guards = visitMatch_pat(ctx.match_pat());
-
-		if (ctx.match_if_clause() != null)
-			guards.add(visitMatch_if_clause(ctx.match_if_clause()));
-
-		return guards;
+	public Pair<RustPattern, Expression> visitMatch_arm_intro(Match_arm_introContext ctx) {
+		RustPattern pattern = visitMatch_pat(ctx.match_pat());
+		Expression condition = ctx.match_if_clause() == null ? null : visitMatch_if_clause(ctx.match_if_clause());
+		return Pair.of(pattern, condition);
 	}
 
 	@Override
-	public List<RustMatchKeeper> visitMatch_pat(Match_patContext ctx) {
-		List<RustMatchKeeper> result = new ArrayList<>();
+	public RustPattern visitMatch_pat(Match_patContext ctx) {
+		// match_pat '|' pat: the alternatives are collected from right to
+		// left
+		List<RustPattern> alternatives = new ArrayList<>();
+		Match_patContext current = ctx;
+		while (current.match_pat() != null) {
+			alternatives.add(0, visitPat(current.pat()));
+			current = current.match_pat();
+		}
+		alternatives.add(0, visitPat(current.pat()));
 
-		if (ctx.match_pat() != null)
-			result.addAll(visitMatch_pat(ctx.match_pat()));
-
-		Expression pat = visitPat(ctx.pat());
-		result.add(new RustMatchOrKeeper(pat));
-		return result;
+		if (alternatives.size() == 1)
+			return alternatives.get(0);
+		return new RustOrPattern(locationOf(ctx, filePath), alternatives);
 	}
 
 	@Override
-	public RustMatchKeeper visitMatch_if_clause(Match_if_clauseContext ctx) {
-		return new RustMatchAndKeeper(visitExpr(ctx.expr()));
+	public Expression visitMatch_if_clause(Match_if_clauseContext ctx) {
+		return visitExpr(ctx.expr());
 	}
 
 	@Override
@@ -2388,6 +2390,31 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return visitIdent(ctx.ident());
 		else
 			return new RustInteger(currentCfg, locationOf(ctx, filePath), Integer.parseInt(ctx.getText()));
+	}
+
+	/**
+	 * Yields whether the pattern of an arm of a {@code match} is {@code _},
+	 * which the grammar parses as a variable.
+	 * 
+	 * @param pattern the pattern
+	 * 
+	 * @return whether the pattern is {@code _}
+	 */
+	private static boolean isCatchAll(Expression pattern) {
+		return pattern instanceof VariableRef && ((VariableRef) pattern).getName().equals("_");
+	}
+
+	/**
+	 * Yields whether the guard of an arm of a {@code match} destructures the
+	 * scrutinee with a pattern matching any value.
+	 * 
+	 * @param guard the guard
+	 * 
+	 * @return whether the guard always holds
+	 */
+	private static boolean isIrrefutable(Expression guard) {
+		return guard instanceof RustDestructuringExpression
+				&& ((RustDestructuringExpression) guard).getPattern().isIrrefutable();
 	}
 
 	/**
