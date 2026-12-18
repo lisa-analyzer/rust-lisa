@@ -74,27 +74,39 @@ public class RustTupleType implements RustType, RustEnumVariant, InMemoryType {
 		this.types = Objects.requireNonNull(types);
 	}
 
-	private boolean checkAssignment(Object other) {
+	/**
+	 * A tuple type can be assigned to another one with the same number of
+	 * elements if each of its elements can be assigned to the corresponding one
+	 * (e.g., the type of {@code (1, 2)} to {@code (i32, i32)}). An untyped
+	 * element (e.g., a variable in {@code (a, b)}) has a type that is not
+	 * known, and it can be assigned to any type.
+	 */
+	@Override
+	public boolean canBeAssignedTo(Type other) {
 		if (other instanceof RustTupleType) {
-			RustTupleType o = (RustTupleType) other;
-
-			if (o.types.size() != this.types.size())
+			List<Type> others = ((RustTupleType) other).types;
+			if (others.size() != types.size())
 				return false;
 
-			return this.types.equals(o.types);
+			for (int i = 0; i < types.size(); i++)
+				if (!types.get(i).isUntyped() && !types.get(i).canBeAssignedTo(others.get(i)))
+					return false;
+
+			return true;
 		}
 
 		return other instanceof Untyped;
 	}
 
 	@Override
-	public boolean canBeAssignedTo(Type other) {
-		return this.checkAssignment(other);
-	}
-
-	@Override
 	public Type commonSupertype(Type other) {
-		return checkAssignment(other) ? other : Untyped.INSTANCE;
+		if (canBeAssignedTo(other))
+			return other;
+
+		if (other.canBeAssignedTo(this))
+			return this;
+
+		return Untyped.INSTANCE;
 	}
 
 	@Override

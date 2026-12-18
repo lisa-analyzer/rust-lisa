@@ -142,4 +142,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"method-receivers.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testTupleParameters() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/tuple-parameters",
+				"tuple-parameters.rs");
+		perform(conf);
+	}
 }

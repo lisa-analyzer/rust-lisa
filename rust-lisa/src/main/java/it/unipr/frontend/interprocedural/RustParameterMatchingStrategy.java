@@ -40,7 +40,8 @@ public class RustParameterMatchingStrategy extends FixedOrderMatchingStrategy {
 				Type t = type;
 				while (t instanceof ReferenceType)
 					t = t.asReferenceType().getInnerType();
-				if (t instanceof RustArrayType && ((RustArrayType) t).getInnerType().canBeAssignedTo(element))
+				if (t instanceof RustArrayType && (((RustArrayType) t).getInnerType().isUntyped()
+						|| ((RustArrayType) t).getInnerType().canBeAssignedTo(element)))
 					return true;
 			}
 		}

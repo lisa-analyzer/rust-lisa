@@ -78,10 +78,16 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 		this.length = Objects.requireNonNull(length);
 	}
 
+	/**
+	 * An array type can be assigned to another one with the same length if its
+	 * elements can be assigned to the elements of the other one. Untyped
+	 * elements (e.g., variables in {@code [a, b]}) have a type that is not
+	 * known, and they can be assigned to any type.
+	 */
 	@Override
 	public boolean canBeAssignedTo(Type other) {
 		if (other instanceof RustArrayType)
-			return contentType.canBeAssignedTo(((RustArrayType) other).contentType)
+			return (contentType.isUntyped() || contentType.canBeAssignedTo(((RustArrayType) other).contentType))
 					&& length.equals(((RustArrayType) other).length);
 
 		return other instanceof Untyped;
@@ -89,10 +95,8 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 
 	@Override
 	public Type commonSupertype(Type other) {
-		if (other instanceof RustArrayType)
-			if (contentType.canBeAssignedTo(((RustArrayType) other).contentType)
-					&& length.equals(((RustArrayType) other).length))
-				return other;
+		if (other instanceof RustArrayType && canBeAssignedTo(other))
+			return other;
 		return Untyped.INSTANCE;
 	}
 

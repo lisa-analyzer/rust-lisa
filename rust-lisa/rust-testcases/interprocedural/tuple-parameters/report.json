@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_P.add(&mutP_self,_(i32,_i32)_d)_166585155.graph.json", "()_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.incr(&mut(i32,_i32)_t)_166582179.graph.json", "()_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.main().graph.json", "(i32,_i32)__rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.make(i32_a)_166591541.graph.json", "(i32,_i32)__rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.swap((i32,_i32)_t)_166584845.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.first(&[i32]_s)_166589154.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.reset((i32,_i32)_t)_166585868.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.second((i32,_i32)_t)_166586519.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.second((i32,_i32)_t)_166590456.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.second((i32,_i32)_t)_166591355.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.second((i32,_i32)_t)_166591510.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.second((i32,_i32)_t)_166592502.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.sum(&(i32,_i32)_t)_166585000.graph.json", "i32_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.sum_array([i32;_2]_a)_166594858.graph.json", "report.json", "u8_rust-testcases_interprocedural_tuple-parameters_tuple-parameters.rs.third((f64,_bool,_u8)_t)_166598423.graph.json" ],
+  "info" : {
+    "cfgs" : "11",
+    "duration" : "33ms",
+    "end" : "2026-12-18T13:11:01.210+01:00",
+    "expressions" : "165",
+    "files" : "15",
+    "globals" : "2",
+    "members" : "11",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-18T13:11:01.177+01:00",
+    "statements" : "40",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/tuple-parameters"
+  }
+}
