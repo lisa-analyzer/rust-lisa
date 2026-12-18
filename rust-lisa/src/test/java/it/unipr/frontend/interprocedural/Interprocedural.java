@@ -169,4 +169,10 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"qualified-calls.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testStatics() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/statics", "statics.rs");
+		perform(conf);
+	}
 }

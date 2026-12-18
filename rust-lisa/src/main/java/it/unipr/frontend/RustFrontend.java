@@ -64,6 +64,10 @@ import it.unive.lisa.program.cfg.AbstractCodeMember;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMember;
+import it.unive.lisa.program.cfg.edge.SequentialEdge;
+import it.unive.lisa.program.cfg.statement.Statement;
+import it.unive.lisa.program.cfg.statement.call.Call.CallType;
+import it.unive.lisa.program.cfg.statement.call.UnresolvedCall;
 import it.unive.lisa.program.cfg.statement.evaluation.EvaluationOrder;
 import it.unive.lisa.program.cfg.statement.evaluation.LeftToRightEvaluation;
 import it.unive.lisa.symbolic.value.Constant;
@@ -180,6 +184,11 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		declareGlobals(root);
 		visitModule(root);
 
+		// the constants and the statics are set before running the program
+		if (initializer(root) != null)
+			for (CFG main : program.getEntryPoints())
+				callInitializer(main, root);
+
 		registerTypes();
 		return program;
 	}
@@ -246,9 +255,8 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	 * known (e.g., {@code static LIMIT: Bound} before {@code Bound}). A
 	 * constant, or a static that is not mutable, initialized by a literal
 	 * (e.g., {@code const MAX: i32 = 10;}) is read as its value, any other one
-	 * as an unknown value. The ones whose type is stored in memory (e.g., a
-	 * struct or an array) are not declared yet, as their memory is not
-	 * initialized.
+	 * (e.g., a struct, or a mutable static) is set by the initializer of the
+	 * module (see {@link #initializer(RustModule)}).
 	 * 
 	 * @param module the module
 	 */
@@ -274,19 +282,86 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	private void declareGlobal(RustModule module, ParserRuleContext ctx, IdentContext name, Ty_sumContext ty,
 			ExprContext init, boolean mutable) {
 		Type type = new RustTypeVisitor(module, module.getUnit()).visitTy_sum(ty);
-		if (type.isInMemoryType())
-			return;
-
 		CodeLocation location = locationOf(ctx, module.getFilePath());
 		Object value = RustFrontendUtilities.constantValue(init);
 		Global global;
-		if (!mutable && (value instanceof Number || value instanceof Boolean))
+		if (!mutable && !type.isInMemoryType() && (value instanceof Number || value instanceof Boolean))
 			global = new ConstantGlobal(location, module.getUnit(), name.getText(),
 					new Constant(type, value, locationOf(init, module.getFilePath())));
 		else
 			global = new Global(location, module.getUnit(), name.getText(), false, type);
 		module.getUnit().addGlobal(global);
 		module.declareGlobal(global);
+	}
+
+	/**
+	 * Adds the initializer of the given module, and of the modules declared in
+	 * it, setting their constants and statics that are not read as their values
+	 * (see {@link #declareGlobals(RustModule)}): it calls the initializers of
+	 * the modules declared in the module, then initializes its constants and
+	 * statics (see
+	 * {@link RustCodeMemberVisitor#visitInitializer(CodeLocation, List, List)}).
+	 * 
+	 * @param module the module
+	 * 
+	 * @return the initializer, or {@code null} if there is nothing to
+	 *             initialize
+	 */
+	private CFG initializer(RustModule module) {
+		String file = module.getFilePath();
+		List<Pair<CodeLocation, Unit>> modules = new ArrayList<>();
+		List<Pair<ParserRuleContext, Global>> globals = new ArrayList<>();
+		for (ItemContext i : module.getBody().item()) {
+			Pub_itemContext ctx = i.pub_item();
+			if (ctx == null)
+				continue;
+
+			ParserRuleContext declaration = null;
+			String name = null;
+			if (ctx.const_decl() != null) {
+				declaration = ctx.const_decl();
+				name = ctx.const_decl().ident().getText();
+			} else if (ctx.static_decl() != null) {
+				declaration = ctx.static_decl();
+				name = ctx.static_decl().ident().getText();
+			} else if (ctx.mod_decl() != null || ctx.mod_decl_short() != null) {
+				ParserRuleContext mod = ctx.mod_decl() != null ? ctx.mod_decl() : ctx.mod_decl_short();
+				RustModule declared = module.getModule(ctx.mod_decl() != null ? ctx.mod_decl().ident().getText()
+						: ctx.mod_decl_short().ident().getText());
+				if (initializer(declared) != null)
+					modules.add(Pair.of(locationOf(mod, file), declared.getUnit()));
+			}
+
+			Global global = name == null ? null : module.getUnit().getGlobal(name);
+			if (global != null && !(global instanceof ConstantGlobal))
+				globals.add(Pair.of(declaration, global));
+		}
+
+		if (modules.isEmpty() && globals.isEmpty())
+			return null;
+
+		CFG initializer = new RustCodeMemberVisitor(module, module.getUnit())
+				.visitInitializer(locationOf(module.getBody(), file), modules, globals);
+		module.getUnit().addCodeMember(initializer);
+		return initializer;
+	}
+
+	/**
+	 * Calls the initializer of the given (root) module at the start of the
+	 * given entry point (i.e., {@code main}).
+	 * 
+	 * @param main the entry point
+	 * @param root the root module
+	 */
+	private static void callInitializer(CFG main, RustModule root) {
+		Statement entry = main.getEntrypoints().iterator().next();
+		UnresolvedCall call = new UnresolvedCall(main, main.getDescriptor().getLocation(), CallType.STATIC,
+				root.getUnit().getName(), RustCodeMemberVisitor.INITIALIZER, EVALUATION_ORDER,
+				RustUnitType.getInstance());
+		main.addNode(call);
+		main.addEdge(new SequentialEdge(call, entry));
+		main.getEntrypoints().clear();
+		main.getEntrypoints().add(call);
 	}
 
 	/**

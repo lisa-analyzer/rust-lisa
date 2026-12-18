@@ -127,6 +127,7 @@ import it.unive.lisa.program.cfg.protection.ProtectedBlock;
 import it.unive.lisa.program.cfg.protection.ProtectionBlock;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.NoOp;
+import it.unive.lisa.program.cfg.statement.Ret;
 import it.unive.lisa.program.cfg.statement.Return;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.VariableRef;
@@ -302,6 +303,64 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 */
 	public String getFilePath() {
 		return filePath;
+	}
+
+	/**
+	 * The name of the code member initializing the constants and the statics of
+	 * a module (see {@link #visitInitializer(CodeLocation, List, List)}).
+	 */
+	public static final String INITIALIZER = "RUSTLISA_STATICS";
+
+	/**
+	 * Yields the code member, named {@value #INITIALIZER}, setting the
+	 * constants and the statics of the module that are not read as constant
+	 * values (e.g., a struct, or a mutable static) to their initial values: it
+	 * calls the ones of the modules declared in the module, then assigns each
+	 * constant and static its initializer. It is called at the start of
+	 * {@code main}, as their values are set before running the program.
+	 *
+	 * @param location the location of the module
+	 * @param modules  the units of the modules declared in the module that have
+	 *                     an initializer, with the locations of their
+	 *                     declarations
+	 * @param globals  the declarations of the constants and the statics to
+	 *                     initialize, with their globals
+	 *
+	 * @return the code member
+	 */
+	public CFG visitInitializer(CodeLocation location, List<Pair<CodeLocation, Unit>> modules,
+			List<Pair<ParserRuleContext, Global>> globals) {
+		CodeMemberDescriptor descriptor = new CodeMemberDescriptor(location, unit, false, INITIALIZER,
+				RustUnitType.getInstance(), new Parameter[0]);
+		currentCfg = new RustCFG(descriptor, false);
+
+		List<Statement> statements = new ArrayList<>();
+		for (Pair<CodeLocation, Unit> module : modules)
+			statements.add(new UnresolvedCall(currentCfg, module.getLeft(), CallType.STATIC,
+					module.getRight().getName(), INITIALIZER, RustFrontend.EVALUATION_ORDER,
+					RustUnitType.getInstance()));
+
+		for (Pair<ParserRuleContext, Global> global : globals) {
+			ParserRuleContext declaration = global.getLeft();
+			ExprContext init = declaration instanceof Const_declContext ? ((Const_declContext) declaration).expr()
+					: ((Static_declContext) declaration).expr();
+			CodeLocation declared = locationOf(declaration, filePath);
+			statements.add(new RustAssignment(currentCfg, declared,
+					new AccessGlobal(currentCfg, declared, unit, global.getRight()),
+					global.getRight().getStaticType(), visitExpr(init)));
+		}
+		statements.add(new Ret(currentCfg, location));
+
+		Statement last = null;
+		for (Statement statement : statements) {
+			currentCfg.addNode(statement);
+			if (last == null)
+				currentCfg.getEntrypoints().add(statement);
+			else
+				currentCfg.addEdge(new SequentialEdge(last, statement));
+			last = statement;
+		}
+		return currentCfg;
 	}
 
 	@Override
