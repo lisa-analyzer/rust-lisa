@@ -21,9 +21,8 @@ import org.apache.commons.lang3.tuple.Pair;
  * crate root (e.g., {@code geometry::shapes}), holding its functions. The
  * structs, enums and traits declared in a module are named after its path too
  * (e.g., {@code geometry::Point}), while the items of the crate root keep their
- * names. Like the scope of a compilation unit in jlisa, a module records the
- * items declared in it and the names imported by its {@code use} declarations,
- * to resolve the names used in its code.
+ * names. A module records the items declared in it and the names imported by
+ * its {@code use} declarations, to resolve the names used in its code.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */

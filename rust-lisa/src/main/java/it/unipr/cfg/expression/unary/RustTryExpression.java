@@ -23,11 +23,11 @@ import it.unive.lisa.type.Untyped;
  * {@code Option} or a {@code Result}. Either the operand holds a value
  * ({@code Some(v)} or {@code Ok(v)}), that is the value of the expression, or
  * it is the residual ({@code None} or {@code Err(e)}), that the function
- * returns. As {@code throw} in jlisa, the residual is moved to an error of the
- * analysis state, caught by a {@code return} of the residual reached through an
- * error edge (see {@code RustCodeMemberVisitor}). The values of {@code Option}
- * and {@code Result} are not modeled yet: the operand may be both, and the
- * value it holds is unknown.
+ * returns. The residual is moved to an error of the analysis state, caught by a
+ * {@code return} of the residual reached through an error edge (see
+ * {@code RustCodeMemberVisitor}). The values of {@code Option} and
+ * {@code Result} are not modeled yet: the operand may be both, and the value it
+ * holds is unknown.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */

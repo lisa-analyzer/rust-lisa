@@ -1,8 +1,10 @@
 package it.unipr.frontend.visitor;
 
+import static it.unipr.frontend.RustFrontendUtilities.charValue;
 import static it.unipr.frontend.RustFrontendUtilities.getCol;
 import static it.unipr.frontend.RustFrontendUtilities.getLine;
 import static it.unipr.frontend.RustFrontendUtilities.locationOf;
+import static it.unipr.frontend.RustFrontendUtilities.stringValue;
 
 import it.unipr.cfg.expression.RustRangeFullExpression;
 import it.unipr.cfg.expression.RustVariableRef;
@@ -852,8 +854,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		boolean mutability = false;
 		if (ctx.getChild(0).getText().equals("&")) {
-			// TODO Skipping Lifetime? in the second production
-			if (ctx.getChildCount() >= 3 && ctx.getChild(2).getText().equals("mut"))
+			// & Lifetime? mut? self: mut, if any, comes right before self
+			// TODO Skipping Lifetime?
+			if (ctx.getChild(ctx.getChildCount() - 2).getText().equals("mut"))
 				mutability = true;
 
 			type = new RustReferenceType(type, mutability);
@@ -2434,11 +2437,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		else if (ctx.FloatLit() != null)
 			return new RustFloat(currentCfg, locationOf(ctx, filePath), Float.parseFloat(ctx.getText()));
 		else if (ctx.StringLit() != null) {
-			String strValue = ctx.StringLit().getText();
-			return new RustString(currentCfg, locationOf(ctx, filePath), strValue.substring(1, strValue.length() - 1));
+			return new RustString(currentCfg, locationOf(ctx, filePath), stringValue(ctx.StringLit().getText()));
 		} else if (ctx.CharLit() != null) {
-			char charValue = ctx.CharLit().getText().charAt(1);
-			return new RustChar(currentCfg, locationOf(ctx, filePath), charValue);
+			return new RustChar(currentCfg, locationOf(ctx, filePath),
+					charValue(ctx.CharLit().getText()));
 		}
 
 		// TODO skipping FullIntLit, ByteLit, ByteStringLit
@@ -2659,12 +2661,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	/**
 	 * Adds the early returns of the {@code ?} operators of the given cfg (see
-	 * {@link RustTryExpression}), as jlisa does for {@code try} and
-	 * {@code catch}: each statement containing one is protected by a catch
-	 * block returning the residual (at the first {@code ?} of the statement),
-	 * reached through an error edge. A return containing one has already been
-	 * split by {@link RustCFG}, so that the residual is caught before returning
-	 * (e.g., {@code return Some(half(v)? + 1)}).
+	 * {@link RustTryExpression}): each statement containing one is protected by
+	 * a catch block returning the residual (at the first {@code ?} of the
+	 * statement), reached through an error edge. A return containing one has
+	 * already been split by {@link RustCFG}, so that the residual is caught
+	 * before returning (e.g., {@code return Some(half(v)? + 1)}).
 	 * 
 	 * @param cfg the cfg
 	 */

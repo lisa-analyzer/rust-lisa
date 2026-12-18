@@ -65,4 +65,97 @@ public class RustFrontendUtilities {
 	static public SourceCodeLocation locationOf(ParserRuleContext ctx, String filePath) {
 		return new SourceCodeLocation(filePath, getLine(ctx), getCol(ctx));
 	}
+
+	/**
+	 * Yields the code point of a char literal, resolving its escape (e.g.,
+	 * {@code 'a'}, {@code '\n'}, {@code '\x7F'} or a unicode escape such as
+	 * {@code u{1F600}} after a backslash).
+	 * 
+	 * @param literal the text of the literal, quotes included
+	 * 
+	 * @return the code point of the literal
+	 */
+	static public int charValue(String literal) {
+		return unescape(literal.substring(1, literal.length() - 1)).codePointAt(0);
+	}
+
+	/**
+	 * Yields the value of a string literal: the text between the quotes, with
+	 * its escapes resolved (e.g., {@code "a\"b"} is {@code a"b}), or, for a raw
+	 * string, the text between the quotes as it is (e.g., {@code r#"a\"b"#} is
+	 * {@code a\"b}).
+	 * 
+	 * @param literal the text of the literal, quotes included
+	 * 
+	 * @return the value of the literal
+	 */
+	static public String stringValue(String literal) {
+		if (literal.startsWith("r")) {
+			// r, then as many # before the opening quote as after the closing
+			// one
+			int hashes = literal.indexOf('"') - 1;
+			return literal.substring(hashes + 2, literal.length() - hashes - 1);
+		}
+
+		return unescape(literal.substring(1, literal.length() - 1));
+	}
+
+	/**
+	 * Resolves the escapes of the body of a char or string literal: a backslash
+	 * followed by {@code n}, {@code r}, {@code t}, {@code 0}, a backslash, a
+	 * quote or a double quote, by {@code x} and two hexadecimal digits, by
+	 * {@code u} and a hexadecimal code point between braces, or by a newline,
+	 * that is skipped with the whitespace following it.
+	 * 
+	 * @param body the text between the quotes of the literal
+	 * 
+	 * @return the characters denoted by {@code body}
+	 */
+	private static String unescape(String body) {
+		StringBuilder result = new StringBuilder();
+		int i = 0;
+		while (i < body.length()) {
+			char c = body.charAt(i++);
+			if (c != '\\') {
+				result.append(c);
+				continue;
+			}
+
+			char escape = body.charAt(i++);
+			switch (escape) {
+			case 'n':
+				result.append('\n');
+				break;
+			case 'r':
+				result.append('\r');
+				break;
+			case 't':
+				result.append('\t');
+				break;
+			case '0':
+				result.append('\0');
+				break;
+			case 'x':
+				result.append((char) Integer.parseInt(body.substring(i, i + 2), 16));
+				i += 2;
+				break;
+			case 'u':
+				int close = body.indexOf('}', i);
+				result.appendCodePoint(Integer.parseInt(body.substring(i + 1, close), 16));
+				i = close + 1;
+				break;
+			case '\r':
+			case '\n':
+				// line continuation (strings only)
+				while (i < body.length() && Character.isWhitespace(body.charAt(i)))
+					i++;
+				break;
+			default:
+				// a backslash, a quote or a double quote
+				result.append(escape);
+			}
+		}
+
+		return result.toString();
+	}
 }
