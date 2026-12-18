@@ -49,6 +49,11 @@ impl Shape for Triangle {
 	fn name(&self) -> i32 {
 		3
 	}
+
+	// overrides the default associated function
+	fn base() -> i32 {
+		30
+	}
 }
 
 fn main() {
@@ -61,5 +66,9 @@ fn main() {
 	let e = t.clamp(7); // 7
 	let f = Shape::base(); // 10
 	let g = s.sides() + t.sides(); // 7
+	let h = Square::base(); // 10
+	let i = Triangle::base(); // 30
+	let j = <Square as Shape>::base(); // 10
+	let k = <Triangle as Shape>::base(); // 30
 	s.greet();
 }

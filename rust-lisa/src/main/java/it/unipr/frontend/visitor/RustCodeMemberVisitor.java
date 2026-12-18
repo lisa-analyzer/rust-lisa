@@ -12,6 +12,7 @@ import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 import static it.unipr.frontend.RustFrontendUtilities.stringValue;
 
 import it.unipr.cfg.expression.RustRangeFullExpression;
+import it.unipr.cfg.expression.RustUnresolvedStaticCall;
 import it.unipr.cfg.expression.RustVariableRef;
 import it.unipr.cfg.expression.binary.RustAccessMemberExpression;
 import it.unipr.cfg.expression.binary.RustArrayAccess;
@@ -1156,6 +1157,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * {@code geometry::double} or {@code Point::new}).
 	 */
 	private Unit container(Path_parentContext ctx) {
+		if (ctx.ty_sum() != null)
+			return qualifiedContainer(ctx);
+
 		List<String> segments = segments(ctx);
 		String name = segments == null ? null : module.resolveUnit(segments);
 		if (name == null && (segments == null || !List.of("crate", "self", "super").contains(segments.get(0))))
@@ -1166,6 +1170,27 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (container == null)
 			throw new IllegalAccessError("Unable to find unit: " + ctx.getText());
 		return container;
+	}
+
+	/**
+	 * Yields the unit denoted by a qualified path (e.g., {@code <Square as
+	 * Shape>} in {@code <Square as Shape>::base()}): the unit of the type,
+	 * where the functions of the trait are resolved as the ones of the type
+	 * (i.e., the ones of the implementation of the trait for the type, or the
+	 * default ones of the trait), or the unit of the trait if the type has
+	 * none.
+	 */
+	private Unit qualifiedContainer(Path_parentContext ctx) {
+		Type type = new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
+		if (type.isUnitType())
+			return type.asUnitType().getUnit();
+
+		if (ctx.as_trait() != null) {
+			Type trait = new RustTypeVisitor(module, unit).visitTy_sum(ctx.as_trait().ty_sum());
+			if (trait.isUnitType())
+				return trait.asUnitType().getUnit();
+		}
+		throw new UnsupportedOperationException("Unsupported qualified path: " + ctx.getText());
 	}
 
 	/**
@@ -1194,7 +1219,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Expression visitPath_parent(Path_parentContext ctx) {
-		// TODO skipping "'<' ty_sum as_trait? '>'" production
+		// the production "'<' ty_sum as_trait? '>'" is handled by
+		// qualifiedContainer
 		if (ctx.getChild(0).getText().equals("self")) {
 			return new RustVariableRef(currentCfg, locationOf(ctx, filePath), "self", false);
 		} else if (ctx.path_parent() == null) {
@@ -2895,12 +2921,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				}
 			}
 
-			UnresolvedCall functionCall = new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC,
-					receiverName, targetName, RustFrontend.EVALUATION_ORDER,
-					receiverName == null ? callType(targetName) : Untyped.INSTANCE,
-					right.getParameters().toArray(new Expression[0]));
-
-			return functionCall;
+			Expression[] parameters = right.getParameters().toArray(new Expression[0]);
+			if (receiverName != null)
+				return new RustUnresolvedStaticCall(currentCfg, locationOf(ctx, filePath), receiverName, targetName,
+						RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE, parameters);
+			return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null, targetName,
+					RustFrontend.EVALUATION_ORDER, callType(targetName), parameters);
 		}
 	}
 

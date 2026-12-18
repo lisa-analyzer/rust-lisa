@@ -162,4 +162,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/struct-update", "struct-update.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testQualifiedCalls() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/qualified-calls",
+				"qualified-calls.rs");
+		perform(conf);
+	}
 }
