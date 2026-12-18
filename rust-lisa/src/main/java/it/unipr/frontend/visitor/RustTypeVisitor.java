@@ -169,22 +169,14 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 		}
 	}
 
-	private boolean isInteger(String s) {
-		try {
-			Integer.parseInt(s);
-			return true;
-		} catch (NumberFormatException nfe) {
-			return false;
-		}
-	}
-
 	private Integer getConstantValue(ExprContext expr) {
-		// TODO We are just parsing the simple literal integers, the rest for
-		// now is out of our scope
-		if (isInteger(expr.getText()))
-			return Integer.parseInt(expr.getText());
-
-		return null;
+		// TODO We are just parsing the integer literals, the rest for now is
+		// out of our scope
+		try {
+			return RustFrontendUtilities.integerValue(expr.getText()).intValue();
+		} catch (NumberFormatException nfe) {
+			return null;
+		}
 	}
 
 	@Override
@@ -286,10 +278,17 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 		throw new IllegalAccessError("Unable to find \"Self\" type");
 	}
 
-	@Override
-	public Type visitIdent(IdentContext ctx) {
-		// TODO skipping "auto", "default" and "union"
-		switch (ctx.Ident().getText()) {
+	/**
+	 * Yields the primitive type with the given name (e.g., {@code i32}), if
+	 * any.
+	 * 
+	 * @param name the name
+	 * 
+	 * @return the primitive type named {@code name}, or {@code null} if there
+	 *             is none
+	 */
+	public static Type primitiveType(String name) {
+		switch (name) {
 		case "f32":
 			return RustF32Type.getInstance();
 		case "f64":
@@ -325,15 +324,25 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 		case "char":
 			return RustCharType.getInstance();
 		default:
-			// a type declared in (or imported by) the module, else a type of
-			// the crate root or a foreign one
-			String name = module.resolveType(List.of(ctx.Ident().getText()));
-			if (name == null && (ctx.Ident().getText().equals("Option") || ctx.Ident().getText().equals("Result")))
-				// TODO the types of the standard library that the ? operator
-				// applies to: their values are not modeled yet
-				return Untyped.INSTANCE;
-			return named(name != null ? name : ctx.Ident().getText());
+			return null;
 		}
+	}
+
+	@Override
+	public Type visitIdent(IdentContext ctx) {
+		// TODO skipping "auto", "default" and "union"
+		Type primitive = primitiveType(ctx.Ident().getText());
+		if (primitive != null)
+			return primitive;
+
+		// a type declared in (or imported by) the module, else a type of
+		// the crate root or a foreign one
+		String name = module.resolveType(List.of(ctx.Ident().getText()));
+		if (name == null && (ctx.Ident().getText().equals("Option") || ctx.Ident().getText().equals("Result")))
+			// TODO the types of the standard library that the ? operator
+			// applies to: their values are not modeled yet
+			return Untyped.INSTANCE;
+		return named(name != null ? name : ctx.Ident().getText());
 	}
 
 	@Override

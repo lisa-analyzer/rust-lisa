@@ -1238,7 +1238,7 @@ BareIntLit
    ;
 
 fragment INT_SUFFIX
-   : [ui] ('8' | '16' | '32' | '64' | 'size')
+   : [ui] ('8' | '16' | '32' | '64' | '128' | 'size')
    ;
 
 FullIntLit

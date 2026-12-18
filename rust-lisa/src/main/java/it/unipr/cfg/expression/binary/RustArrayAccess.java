@@ -105,7 +105,7 @@ public class RustArrayAccess extends BinaryExpression {
 			return true;
 		return index instanceof RustRangeExpression
 				&& ((RustRangeExpression) index).getLeft() instanceof RustInteger
-				&& ((RustInteger) ((RustRangeExpression) index).getLeft()).getValue() == 0;
+				&& Integer.valueOf(0).equals(((RustInteger) ((RustRangeExpression) index).getLeft()).getValue());
 	}
 
 	@Override

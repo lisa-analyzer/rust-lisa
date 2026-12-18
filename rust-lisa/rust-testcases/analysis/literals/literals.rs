@@ -1,0 +1,25 @@
+fn main() {
+	let a = 0xff; // 255
+	let b = 0o17; // 15
+	let c = 0b101; // 5
+	let d = 1_000_000; // 1000000
+	let e = 5u8; // 5, u8
+	let f = 0x_ff_i64; // 255, i64
+	let g = 3000000000; // 3000000000
+	let h = 0xFFFF_FFFF_FFFF_FFFFu64; // beyond 64 bits
+	let i = 7u128; // 7, u128
+	let j = 2.5e1; // 25
+	let k = 1_000.5_f32; // [1000, 1001], f32
+	let l = b'a'; // 97, u8
+	let m = b'\xff'; // 255, u8
+	let n = 'q'; // 113
+	let o = '\n'; // 10
+	let p = '\''; // 39
+	let q = '\x41'; // 65
+	let r = '\u{1F600}'; // 128512
+	let s = "a\"b\tc\\";
+	let t = "one \
+	         two";
+	let u = r#"raw "\n""#;
+	let v = e + 3; // 8
+}

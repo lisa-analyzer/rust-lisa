@@ -1,8 +1,12 @@
 package it.unipr.frontend.visitor;
 
 import static it.unipr.frontend.RustFrontendUtilities.charValue;
+import static it.unipr.frontend.RustFrontendUtilities.floatSuffix;
+import static it.unipr.frontend.RustFrontendUtilities.floatValue;
 import static it.unipr.frontend.RustFrontendUtilities.getCol;
 import static it.unipr.frontend.RustFrontendUtilities.getLine;
+import static it.unipr.frontend.RustFrontendUtilities.integerSuffix;
+import static it.unipr.frontend.RustFrontendUtilities.integerValue;
 import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 import static it.unipr.frontend.RustFrontendUtilities.stringValue;
 
@@ -79,6 +83,9 @@ import it.unipr.cfg.type.composite.RustTupleType;
 import it.unipr.cfg.type.composite.enums.RustEnumSimpleVariant;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
 import it.unipr.cfg.type.composite.enums.RustEnumVariant;
+import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
+import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
+import it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.cfg.utils.RustCFGFactory;
 import it.unipr.cfg.utils.keeper.RustAccessResolverKeeper;
@@ -2373,7 +2380,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				// TODO considering only integer literal here
 				Integer length = null;
 				try {
-					length = Integer.parseInt(ctx.expr(1).getText());
+					length = integerValue(ctx.expr(1).getText()).intValue();
 				} catch (NumberFormatException nfe) {
 					return null;
 				}
@@ -2432,10 +2439,18 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return new RustBoolean(currentCfg, locationOf(ctx, filePath), true);
 		else if (ctx.getText().equals("false"))
 			return new RustBoolean(currentCfg, locationOf(ctx, filePath), false);
-		else if (ctx.BareIntLit() != null)
-			return new RustInteger(currentCfg, locationOf(ctx, filePath), Integer.parseInt(ctx.getText()));
-		else if (ctx.FloatLit() != null)
-			return new RustFloat(currentCfg, locationOf(ctx, filePath), Float.parseFloat(ctx.getText()));
+		else if (ctx.BareIntLit() != null || ctx.FullIntLit() != null) {
+			String suffix = integerSuffix(ctx.getText());
+			return new RustInteger(currentCfg, locationOf(ctx, filePath), integerValue(ctx.getText()),
+					suffix == null ? RustUnconstrainedInt.getInstance() : RustTypeVisitor.primitiveType(suffix));
+		} else if (ctx.FloatLit() != null) {
+			String suffix = floatSuffix(ctx.getText());
+			return new RustFloat(currentCfg, locationOf(ctx, filePath), floatValue(ctx.getText()),
+					suffix == null ? RustUnconstrainedFloat.getInstance() : RustTypeVisitor.primitiveType(suffix));
+		} else if (ctx.ByteLit() != null)
+			// b'a': the code of an ASCII character, of type u8
+			return new RustInteger(currentCfg, locationOf(ctx, filePath), charValue(ctx.getText().substring(1)),
+					RustU8Type.getInstance());
 		else if (ctx.StringLit() != null) {
 			return new RustString(currentCfg, locationOf(ctx, filePath), stringValue(ctx.StringLit().getText()));
 		} else if (ctx.CharLit() != null) {
@@ -2443,7 +2458,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					charValue(ctx.CharLit().getText()));
 		}
 
-		// TODO skipping FullIntLit, ByteLit, ByteStringLit
+		// TODO skipping ByteStringLit
 		return null;
 	}
 

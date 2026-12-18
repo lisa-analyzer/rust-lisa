@@ -4,9 +4,11 @@ import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.statement.literal.Literal;
+import it.unive.lisa.type.Type;
 
 /**
- * Rust float literal.
+ * Rust float literal. Its type is the one of its suffix (e.g., {@code f32} for
+ * {@code 1.5f32}), if any.
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
@@ -14,13 +16,25 @@ import it.unive.lisa.program.cfg.statement.literal.Literal;
 public class RustFloat extends Literal<Float> {
 
 	/**
-	 * Build the float literal.
+	 * Build a float literal with no suffix.
 	 * 
 	 * @param cfg      the {@link CFG} where this literal lies
 	 * @param location the location where this literal is defined
 	 * @param value    the float value
 	 */
 	public RustFloat(CFG cfg, CodeLocation location, Float value) {
-		super(cfg, location, value, RustUnconstrainedFloat.getInstance());
+		this(cfg, location, value, RustUnconstrainedFloat.getInstance());
+	}
+
+	/**
+	 * Build the float literal.
+	 * 
+	 * @param cfg      the {@link CFG} where this literal lies
+	 * @param location the location where this literal is defined
+	 * @param value    the float value
+	 * @param type     the type of the literal
+	 */
+	public RustFloat(CFG cfg, CodeLocation location, Float value, Type type) {
+		super(cfg, location, value, type);
 	}
 }

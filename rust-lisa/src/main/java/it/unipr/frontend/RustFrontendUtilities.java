@@ -2,6 +2,9 @@ package it.unipr.frontend;
 
 import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unive.lisa.program.SourceCodeLocation;
+import java.math.BigInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
@@ -64,6 +67,92 @@ public class RustFrontendUtilities {
 	 */
 	static public SourceCodeLocation locationOf(ParserRuleContext ctx, String filePath) {
 		return new SourceCodeLocation(filePath, getLine(ctx), getCol(ctx));
+	}
+
+	/**
+	 * The type suffix of an integer literal (e.g., {@code u8} in {@code 5u8}).
+	 */
+	private static final Pattern INTEGER_SUFFIX = Pattern.compile("[ui](8|16|32|64|128|size)$");
+
+	/**
+	 * The type suffix of a float literal (e.g., {@code f32} in {@code 1.5f32}).
+	 */
+	private static final Pattern FLOAT_SUFFIX = Pattern.compile("f(32|64)$");
+
+	/**
+	 * Yields the type suffix of an integer literal (e.g., {@code u8} for
+	 * {@code 5u8}), if any.
+	 * 
+	 * @param literal the text of the literal
+	 * 
+	 * @return the suffix of the literal, or {@code null} if it has none
+	 */
+	static public String integerSuffix(String literal) {
+		Matcher suffix = INTEGER_SUFFIX.matcher(literal);
+		return suffix.find() ? suffix.group() : null;
+	}
+
+	/**
+	 * Yields the value of an integer literal, in any base, with underscores and
+	 * a type suffix (e.g., {@code 1_000}, {@code 0xff}, {@code 0o17},
+	 * {@code 0b101} or {@code 5u8}): an {@link Integer} if it fits, else a
+	 * {@link Long} if it fits, else a {@link BigInteger}.
+	 * 
+	 * @param literal the text of the literal
+	 * 
+	 * @return the value of the literal
+	 * 
+	 * @throws NumberFormatException if {@code literal} is not an integer
+	 *                                   literal
+	 */
+	static public Number integerValue(String literal) {
+		String suffix = integerSuffix(literal);
+		String digits = suffix == null ? literal : literal.substring(0, literal.length() - suffix.length());
+		digits = digits.replace("_", "");
+
+		int radix = 10;
+		if (digits.startsWith("0x"))
+			radix = 16;
+		else if (digits.startsWith("0o"))
+			radix = 8;
+		else if (digits.startsWith("0b"))
+			radix = 2;
+		if (radix != 10)
+			digits = digits.substring(2);
+
+		BigInteger value = new BigInteger(digits, radix);
+		if (value.bitLength() < Integer.SIZE)
+			return value.intValue();
+		if (value.bitLength() < Long.SIZE)
+			return value.longValue();
+		return value;
+	}
+
+	/**
+	 * Yields the type suffix of a float literal (e.g., {@code f32} for
+	 * {@code 1.5f32}), if any.
+	 * 
+	 * @param literal the text of the literal
+	 * 
+	 * @return the suffix of the literal, or {@code null} if it has none
+	 */
+	static public String floatSuffix(String literal) {
+		Matcher suffix = FLOAT_SUFFIX.matcher(literal);
+		return suffix.find() ? suffix.group() : null;
+	}
+
+	/**
+	 * Yields the value of a float literal, with underscores and a type suffix
+	 * (e.g., {@code 1_000.5} or {@code 1.5f32}).
+	 * 
+	 * @param literal the text of the literal
+	 * 
+	 * @return the value of the literal
+	 */
+	static public Float floatValue(String literal) {
+		String suffix = floatSuffix(literal);
+		String digits = suffix == null ? literal : literal.substring(0, literal.length() - suffix.length());
+		return Float.parseFloat(digits.replace("_", ""));
 	}
 
 	/**
