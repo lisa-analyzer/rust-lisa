@@ -1,5 +1,6 @@
 package it.unipr.frontend.visitor;
 
+import static it.unipr.frontend.RustFrontendUtilities.byteStringValue;
 import static it.unipr.frontend.RustFrontendUtilities.charValue;
 import static it.unipr.frontend.RustFrontendUtilities.floatSuffix;
 import static it.unipr.frontend.RustFrontendUtilities.floatValue;
@@ -1090,6 +1091,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Expression visitPath(PathContext ctx) {
+		Global declared = global(ctx);
+		if (declared != null)
+			// a constant or a static of a module (e.g., MAX or
+			// geometry::ORIGIN)
+			return new AccessGlobal(currentCfg, locationOf(ctx, filePath), declared.getContainer(), declared);
+
 		if (ctx.path_parent() != null) {
 			Expression child = visitPath_segment_no_super(ctx.path_segment_no_super());
 
@@ -1102,6 +1109,28 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		}
 
 		return visitPath_segment_no_super(ctx.path_segment_no_super());
+	}
+
+	/**
+	 * Yields the constant or the static of a module denoted by the given path,
+	 * resolved in the module of the code, or {@code null} if the path denotes
+	 * none (e.g., a local variable).
+	 */
+	private Global global(PathContext ctx) {
+		if (ctx.path_segment_no_super().ty_args() != null)
+			return null;
+
+		List<String> segments = new ArrayList<>();
+		if (ctx.path_parent() != null) {
+			segments = segments(ctx.path_parent());
+			if (segments == null)
+				return null;
+		} else if (ctx.getChild(0).getText().equals("::"))
+			// a path from the crate root (in Rust 2015)
+			segments.add("crate");
+
+		segments.add(ctx.path_segment_no_super().simple_path_segment().getText());
+		return module.resolveGlobal(segments);
 	}
 
 	/**
@@ -2458,8 +2487,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					charValue(ctx.CharLit().getText()));
 		}
 
-		// TODO skipping ByteStringLit
-		return null;
+		// b"abc": a reference to an array of bytes (of type [u8; 3])
+		List<Expression> bytes = new ArrayList<>();
+		for (Pair<Integer, SourceCodeLocation> b : byteStringValue(ctx.ByteStringLit(), filePath))
+			bytes.add(new RustInteger(currentCfg, b.getRight(), b.getLeft(), RustU8Type.getInstance()));
+		RustArrayType type = new RustArrayType(RustU8Type.getInstance(), bytes.size());
+		return new RustRefExpression(currentCfg, locationOf(ctx, filePath),
+				new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), type, bytes.toArray(new Expression[0])),
+				false);
 	}
 
 	@Override

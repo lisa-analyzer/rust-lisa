@@ -2,6 +2,7 @@ package it.unipr.frontend;
 
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
 import it.unive.lisa.program.CodeUnit;
+import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
 import it.unive.lisa.program.ProgramUnit;
 import it.unive.lisa.program.cfg.CodeLocation;
@@ -52,6 +53,8 @@ public class RustModule {
 	private final Set<String> functions = new HashSet<>();
 
 	private final Set<String> types = new HashSet<>();
+
+	private final Map<String, Global> globals = new HashMap<>();
 
 	private final Map<String, List<String>> imports = new HashMap<>();
 
@@ -105,6 +108,15 @@ public class RustModule {
 	 */
 	public void declareFunction(String name) {
 		functions.add(name);
+	}
+
+	/**
+	 * Declares a constant or a static in this module, as a global of its unit.
+	 *
+	 * @param global the global
+	 */
+	public void declareGlobal(Global global) {
+		globals.put(global.getName(), global);
 	}
 
 	/**
@@ -208,6 +220,40 @@ public class RustModule {
 			Object container = walk(glob, 0);
 			if (container instanceof RustModule && ((RustModule) container).functions.contains(name))
 				return Pair.of(((RustModule) container).qualifierOf(name), name);
+		}
+
+		return null;
+	}
+
+	/**
+	 * Yields the constant or the static denoted by the given path in this
+	 * module, e.g., {@code MAX}, {@code geometry::ORIGIN} or
+	 * {@code super::MAX}: one declared in the module of the path, or, for a
+	 * name, in this module or imported by a {@code use} declaration.
+	 *
+	 * @param segments the segments of the path
+	 *
+	 * @return the global of the constant or the static, or {@code null} if the
+	 *             path denotes none
+	 */
+	public Global resolveGlobal(List<String> segments) {
+		String name = segments.get(segments.size() - 1);
+		if (segments.size() > 1) {
+			Object container = walk(segments.subList(0, segments.size() - 1), 0);
+			return container instanceof RustModule ? ((RustModule) container).globals.get(name) : null;
+		}
+
+		if (globals.containsKey(name))
+			return globals.get(name);
+
+		List<String> imported = imports.get(name);
+		if (imported != null && imported.size() > 1)
+			return resolveGlobal(imported);
+
+		for (List<String> glob : globs) {
+			Object container = walk(glob, 0);
+			if (container instanceof RustModule && ((RustModule) container).globals.containsKey(name))
+				return ((RustModule) container).globals.get(name);
 		}
 
 		return null;

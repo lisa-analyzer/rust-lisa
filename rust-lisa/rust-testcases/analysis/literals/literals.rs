@@ -22,4 +22,12 @@ fn main() {
 	         two";
 	let u = r#"raw "\n""#;
 	let v = e + 3; // 8
+	let w = b"abca"; // &[97, 98, 99, 97]
+	let x = w[3]; // 97
+	let y = b"x\n\x41\"\
+	          z"; // &[120, 10, 65, 34, 122]
+	let z = y[4]; // 122
+	let aa = br#"a"b"#; // &[97, 34, 98]
+	let ab = aa[1]; // 34
+	let ac = b""; // &[]
 }

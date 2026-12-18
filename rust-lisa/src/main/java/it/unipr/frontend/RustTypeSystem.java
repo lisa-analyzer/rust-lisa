@@ -1,6 +1,8 @@
 package it.unipr.frontend;
 
+import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unipr.cfg.type.numeric.integer.signed.RustI32Type;
+import it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type;
 import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unipr.cfg.type.primitive.RustCharType;
 import it.unipr.cfg.type.primitive.RustStrType;
@@ -11,6 +13,7 @@ import it.unive.lisa.type.NumericType;
 import it.unive.lisa.type.StringType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
+import java.util.Set;
 
 /**
  * Type system for rust.
@@ -47,6 +50,31 @@ public class RustTypeSystem extends TypeSystem {
 	@Override
 	public boolean canBeReferenced(Type type) {
 		return true;
+	}
+
+	/**
+	 * {@inheritDoc} In Rust, {@code as} also converts a number, a boolean or a
+	 * character to any numeric type (e.g., {@code 3.7 as i32}), and a
+	 * {@code u8} to a character.
+	 */
+	@Override
+	public Set<Type> convert(Set<Type> types, Set<Type> tokens) {
+		Set<Type> result = super.convert(types, tokens);
+		for (Type token : tokens)
+			if (token.isTypeTokenType())
+				for (Type target : token.asTypeTokenType().getTypes())
+					for (Type type : types)
+						if (convertible(type, target))
+							result.add(target);
+		return result;
+	}
+
+	private static boolean convertible(Type type, Type target) {
+		if (target.isNumericType())
+			return type.isNumericType() || type.isBooleanType() || type.isCharacterType();
+		if (target.isCharacterType())
+			return type instanceof RustU8Type || type instanceof RustUnconstrainedInt;
+		return false;
 	}
 
 	/**

@@ -1,12 +1,17 @@
 package it.unipr.frontend;
 
 import it.unipr.rust.antlr.RustBaseVisitor;
+import it.unipr.rust.antlr.RustParser.LitContext;
 import it.unive.lisa.program.SourceCodeLocation;
 import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
+import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * Utility class useful in multiple {@link RustBaseVisitor}.
@@ -120,12 +125,127 @@ public class RustFrontendUtilities {
 		if (radix != 10)
 			digits = digits.substring(2);
 
-		BigInteger value = new BigInteger(digits, radix);
+		return narrow(new BigInteger(digits, radix));
+	}
+
+	private static Number narrow(BigInteger value) {
 		if (value.bitLength() < Integer.SIZE)
 			return value.intValue();
 		if (value.bitLength() < Long.SIZE)
 			return value.longValue();
 		return value;
+	}
+
+	/**
+	 * Yields the bytes of a byte string literal (e.g., {@code b"a\x62"} or
+	 * {@code br"ab"}), each with the location where it is written: the location
+	 * of its character, or of the start of its escape.
+	 * 
+	 * @param token    the byte string literal
+	 * @param filePath the file where the literal is written
+	 * 
+	 * @return the value and the location of each byte of the literal, in order
+	 */
+	static public List<Pair<Integer, SourceCodeLocation>> byteStringValue(TerminalNode token, String filePath) {
+		String text = token.getText();
+
+		// the line and the column of each character of the literal
+		int[] lines = new int[text.length()], cols = new int[text.length()];
+		for (int k = 0, line = getLine(token), col = getCol(token); k < text.length(); k++) {
+			lines[k] = line;
+			cols[k] = col;
+			if (text.charAt(k) == '\n') {
+				line++;
+				col = 0;
+			} else
+				col++;
+		}
+
+		// a raw byte string (e.g., br#"a"b"#) has no escapes
+		boolean raw = text.startsWith("br");
+		int k = text.indexOf('"') + 1, end = text.lastIndexOf('"');
+		List<Pair<Integer, SourceCodeLocation>> bytes = new ArrayList<>();
+		while (k < end) {
+			int from = k;
+			int value;
+			if (raw || text.charAt(k) != '\\')
+				value = text.charAt(k++);
+			else if (Character.isWhitespace(text.charAt(k + 1))) {
+				// a line continuation, skipping the whitespace that follows
+				k++;
+				while (k < end && Character.isWhitespace(text.charAt(k)))
+					k++;
+				continue;
+			} else {
+				// an escape: a hexadecimal one (e.g., \x62) has 4 characters
+				int length = text.charAt(k + 1) == 'x' ? 4 : 2;
+				value = charValue("'" + text.substring(k, k + length) + "'");
+				k += length;
+			}
+
+			bytes.add(Pair.of(value, new SourceCodeLocation(filePath, lines[from], cols[from])));
+		}
+
+		return bytes;
+	}
+
+	/**
+	 * Yields the value of a literal: a {@link Boolean}, an integer (see
+	 * {@link #integerValue(String)}; a byte literal is the code of its
+	 * character), a {@link Float} (see {@link #floatValue(String)}), the code
+	 * point of a character (see {@link #charValue(String)}) or a {@link String}
+	 * (see {@link #stringValue(String)}).
+	 * 
+	 * @param ctx the literal
+	 * 
+	 * @return the value of the literal, or {@code null} for a byte string
+	 */
+	static public Object literalValue(LitContext ctx) {
+		String text = ctx.getText();
+		if (ctx.BareIntLit() != null || ctx.FullIntLit() != null)
+			return integerValue(text);
+		if (ctx.FloatLit() != null)
+			return floatValue(text);
+		if (ctx.ByteLit() != null)
+			return charValue(text.substring(1));
+		if (ctx.CharLit() != null)
+			return charValue(text);
+		if (ctx.StringLit() != null)
+			return stringValue(text);
+		if (ctx.ByteStringLit() != null)
+			return null;
+		return Boolean.valueOf(text);
+	}
+
+	/**
+	 * Yields the value of an expression that is a literal, possibly negated
+	 * (e.g., {@code 10}, {@code -1} or {@code 'a'}).
+	 * 
+	 * @param expr the expression
+	 * 
+	 * @return the value of {@code expr}, or {@code null} if it is not a
+	 *             (negated) literal
+	 */
+	static public Object constantValue(ParseTree expr) {
+		boolean negated = false;
+		ParseTree node = expr;
+		while (!(node instanceof LitContext))
+			if (node.getChildCount() == 1)
+				node = node.getChild(0);
+			else if (node.getChildCount() == 2 && node.getChild(0).getText().equals("-")) {
+				negated = !negated;
+				node = node.getChild(1);
+			} else
+				return null;
+
+		Object value = literalValue((LitContext) node);
+		if (!negated)
+			return value;
+		if (value instanceof Float)
+			return -(Float) value;
+		if (value instanceof Integer || value instanceof Long || value instanceof BigInteger)
+			return narrow(new BigInteger(value.toString()).negate());
+		return null;
 	}
 
 	/**

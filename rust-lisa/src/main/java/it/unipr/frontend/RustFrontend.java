@@ -37,14 +37,17 @@ import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
 import it.unipr.rust.antlr.RustParser.Any_identContext;
 import it.unipr.rust.antlr.RustParser.Enum_declContext;
+import it.unipr.rust.antlr.RustParser.ExprContext;
 import it.unipr.rust.antlr.RustParser.Extern_modContext;
 import it.unipr.rust.antlr.RustParser.Foreign_itemContext;
+import it.unipr.rust.antlr.RustParser.IdentContext;
 import it.unipr.rust.antlr.RustParser.ItemContext;
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
 import it.unipr.rust.antlr.RustParser.Pub_itemContext;
 import it.unipr.rust.antlr.RustParser.Struct_declContext;
 import it.unipr.rust.antlr.RustParser.Trait_declContext;
 import it.unipr.rust.antlr.RustParser.Trait_itemContext;
+import it.unipr.rust.antlr.RustParser.Ty_sumContext;
 import it.unipr.rust.antlr.RustParser.Use_itemContext;
 import it.unipr.rust.antlr.RustParser.Use_item_listContext;
 import it.unipr.rust.antlr.RustParser.Use_pathContext;
@@ -52,6 +55,7 @@ import it.unipr.rust.antlr.RustParser.Use_suffixContext;
 import it.unive.lisa.program.AbstractClassUnit;
 import it.unive.lisa.program.ClassUnit;
 import it.unive.lisa.program.CompilationUnit;
+import it.unive.lisa.program.ConstantGlobal;
 import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
 import it.unive.lisa.program.SourceCodeLocation;
@@ -62,6 +66,7 @@ import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMember;
 import it.unive.lisa.program.cfg.statement.evaluation.EvaluationOrder;
 import it.unive.lisa.program.cfg.statement.evaluation.LeftToRightEvaluation;
+import it.unive.lisa.symbolic.value.Constant;
 import it.unive.lisa.type.Type;
 import java.io.File;
 import java.io.FileInputStream;
@@ -73,6 +78,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.apache.commons.lang3.tuple.Pair;
 
 /**
@@ -171,6 +177,7 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		// (e.g., a trait method returning a struct, or a call to a function
 		// of a module declared later)
 		declare(root);
+		declareGlobals(root);
 		visitModule(root);
 
 		registerTypes();
@@ -228,6 +235,55 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 						parse(moduleFile)));
 			}
 		}
+	}
+
+	/**
+	 * Declares the constants and the statics of the given module, and of the
+	 * modules declared in it, as globals of their units, once all the types are
+	 * known (e.g., {@code static LIMIT: Bound} before {@code Bound}). A
+	 * constant, or a static that is not mutable, initialized by a literal
+	 * (e.g., {@code const MAX: i32 = 10;}) is read as its value, any other one
+	 * as an unknown value. The ones whose type is stored in memory (e.g., a
+	 * struct or an array) are not declared yet, as their memory is not
+	 * initialized.
+	 * 
+	 * @param module the module
+	 */
+	private void declareGlobals(RustModule module) {
+		for (ItemContext i : module.getBody().item()) {
+			Pub_itemContext ctx = i.pub_item();
+			if (ctx == null)
+				continue;
+
+			if (ctx.const_decl() != null)
+				declareGlobal(module, ctx.const_decl(), ctx.const_decl().ident(), ctx.const_decl().ty_sum(),
+						ctx.const_decl().expr(), false);
+			else if (ctx.static_decl() != null)
+				declareGlobal(module, ctx.static_decl(), ctx.static_decl().ident(), ctx.static_decl().ty_sum(),
+						ctx.static_decl().expr(), ctx.static_decl().getChild(1).getText().equals("mut"));
+			else if (ctx.mod_decl() != null)
+				declareGlobals(module.getModule(ctx.mod_decl().ident().getText()));
+			else if (ctx.mod_decl_short() != null)
+				declareGlobals(module.getModule(ctx.mod_decl_short().ident().getText()));
+		}
+	}
+
+	private void declareGlobal(RustModule module, ParserRuleContext ctx, IdentContext name, Ty_sumContext ty,
+			ExprContext init, boolean mutable) {
+		Type type = new RustTypeVisitor(module, module.getUnit()).visitTy_sum(ty);
+		if (type.isInMemoryType())
+			return;
+
+		CodeLocation location = locationOf(ctx, module.getFilePath());
+		Object value = RustFrontendUtilities.constantValue(init);
+		Global global;
+		if (!mutable && (value instanceof Number || value instanceof Boolean))
+			global = new ConstantGlobal(location, module.getUnit(), name.getText(),
+					new Constant(type, value, locationOf(init, module.getFilePath())));
+		else
+			global = new Global(location, module.getUnit(), name.getText(), false, type);
+		module.getUnit().addGlobal(global);
+		module.declareGlobal(global);
 	}
 
 	/**
