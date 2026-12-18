@@ -108,12 +108,14 @@ import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
 import it.unive.lisa.program.SourceCodeLocation;
 import it.unive.lisa.program.Unit;
+import it.unive.lisa.program.annotations.Annotations;
 import it.unive.lisa.program.cfg.AbstractCodeMember;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMember;
 import it.unive.lisa.program.cfg.CodeMemberDescriptor;
 import it.unive.lisa.program.cfg.Parameter;
+import it.unive.lisa.program.cfg.VariableTableEntry;
 import it.unive.lisa.program.cfg.edge.Edge;
 import it.unive.lisa.program.cfg.edge.ErrorEdge;
 import it.unive.lisa.program.cfg.edge.FalseEdge;
@@ -136,6 +138,7 @@ import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import it.unive.lisa.util.frontend.ControlFlowTracker;
+import it.unive.lisa.util.frontend.LocalVariableTracker;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -218,6 +221,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * Current control-flow graph to which code members should be added.
 	 */
 	private RustCFG currentCfg;
+
+	/**
+	 * The local variables of the code member being built, in the scopes
+	 * enclosing the code being visited: when a scope is exited, its variables
+	 * are added to the variable table of the cfg, with the statement after
+	 * which they are forgotten.
+	 */
+	private LocalVariableTracker variables;
 
 	/**
 	 * Function use by {@link removeFrom} for collecting nodes to remove
@@ -317,6 +328,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		RustCFG rustCFG = factory.produce();
 		currentCfg = rustCFG;
+		variables = new LocalVariableTracker(rustCFG, cfgDesc);
 		collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 		Pair<Statement, Statement> block = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
@@ -702,6 +714,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		RustCFG rustCFG = factory.produce();
 		currentCfg = rustCFG;
+		variables = new LocalVariableTracker(rustCFG, cfgDesc);
 		collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 		Pair<Statement, Statement> block = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
@@ -738,6 +751,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			// a default method, built as the methods of impl blocks
 			RustCFG rustCFG = new RustCFG(descriptor, head.isUnsafe());
 			currentCfg = rustCFG;
+			variables = new LocalVariableTracker(rustCFG, descriptor);
 			collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
@@ -1682,6 +1696,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Pair<Statement, Statement> visitBlock(BlockContext ctx) {
+		enterScope(ctx);
 		Statement entryStmt = null;
 		Statement lastStmt = null;
 
@@ -1697,24 +1712,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		}
 
 		if (ctx.expr() != null) {
-			Expression expr = visitExpr(ctx.expr());
-
-			// break and continue end the block without yielding a value
-			if (expr.breaksControlFlow() || expr.continuesControlFlow()) {
-				currentCfg.addNode(expr);
-				if (entryStmt == null)
-					return Pair.of(expr, expr);
-				currentCfg.addEdge(new SequentialEdge(lastStmt, expr));
-				return Pair.of(entryStmt, expr);
-			}
-			RustReturnKeeper ret = new RustReturnKeeper(currentCfg, locationOf(ctx, filePath), expr);
-
-			currentCfg.addNode(ret);
+			Statement last = lastExpression(ctx, visitExpr(ctx.expr()));
+			currentCfg.addNode(last);
 
 			if (entryStmt == null)
-				return Pair.of(ret, ret);
-
-			currentCfg.addEdge(new SequentialEdge(lastStmt, ret));
+				entryStmt = last;
+			else
+				currentCfg.addEdge(new SequentialEdge(lastStmt, last));
+			lastStmt = last;
 		}
 
 		if (ctx.expr() == null && ctx.stmt().size() == 0) {
@@ -1725,12 +1730,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			lastStmt = noOp;
 		}
 
-		return Pair.of(entryStmt, lastStmt);
+		return exitScope(ctx, Pair.of(entryStmt, lastStmt));
 	}
 
 	@Override
 	public Pair<Statement, Statement> visitBlock_with_inner_attrs(Block_with_inner_attrsContext ctx) {
 		// TODO: skipping inner attributes for the moment
+		enterScope(ctx);
 		Statement entryStmt = null;
 		Statement lastStmt = null;
 
@@ -1745,32 +1751,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			lastStmt = currentStmt.getRight();
 		}
 
-		// This expr is the one of return from a function
 		if (ctx.expr() != null) {
-			Expression expr = visitExpr(ctx.expr());
+			Statement last = lastExpression(ctx, visitExpr(ctx.expr()));
+			currentCfg.addNode(last);
 
-			// break and continue end the block without yielding a value
-			if (expr.breaksControlFlow() || expr.continuesControlFlow()) {
-				currentCfg.addNode(expr);
-				if (entryStmt == null)
-					return Pair.of(expr, expr);
-				currentCfg.addEdge(new SequentialEdge(lastStmt, expr));
-				return Pair.of(entryStmt, expr);
-			}
-
-			RustReturnKeeper ret;
-			if (expr instanceof RustReturnKeeper)
-				ret = (RustReturnKeeper) expr;
+			if (entryStmt == null)
+				entryStmt = last;
 			else
-				ret = new RustReturnKeeper(currentCfg, locationOf(ctx, filePath), expr);
-
-			currentCfg.addNode(ret);
-
-			if (entryStmt == null) {
-				return Pair.of(ret, ret);
-			}
-
-			currentCfg.addEdge(new SequentialEdge(lastStmt, ret));
+				currentCfg.addEdge(new SequentialEdge(lastStmt, last));
+			lastStmt = last;
 		}
 
 		if (ctx.expr() == null && ctx.stmt().size() == 0) {
@@ -1781,7 +1770,172 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			lastStmt = noOp;
 		}
 
-		return Pair.of(entryStmt, lastStmt);
+		return exitScope(ctx, Pair.of(entryStmt, lastStmt));
+	}
+
+	/**
+	 * Yields the statement for the last expression of a block, that yields the
+	 * value of the block: the value is returned if it is the value of the code
+	 * member (see {@link #returnsValue(ParserRuleContext)}), otherwise the
+	 * expression is just evaluated. A {@code return}, a {@code break} and a
+	 * {@code continue} are kept as they are.
+	 * 
+	 * @param block the block
+	 * @param expr  the last expression of the block
+	 * 
+	 * @return the statement for {@code expr}
+	 */
+	private Statement lastExpression(ParserRuleContext block, Expression expr) {
+		if (expr instanceof RustReturnKeeper || expr.breaksControlFlow() || expr.continuesControlFlow()
+				|| !returnsValue(block))
+			return expr;
+		return new RustReturnKeeper(currentCfg, locationOf(block, filePath), expr);
+	}
+
+	/**
+	 * Yields whether the value of the given block is the value of the code
+	 * member: the block is its body, or a branch of an {@code if}, a block or
+	 * an {@code unsafe} block ending a block whose value is the value of the
+	 * code member, or the body of an arm of a {@code match} doing so. The value
+	 * of any other block (e.g., the body of a loop, or a block followed by
+	 * other statements) is not used.
+	 * 
+	 * @param block the block
+	 * 
+	 * @return {@code true} if the value of {@code block} is returned
+	 */
+	private static boolean returnsValue(ParserRuleContext block) {
+		if (isBody(block))
+			return true;
+		if (!(block.getParent() instanceof Blocky_exprContext))
+			return false;
+
+		Blocky_exprContext blocky = (Blocky_exprContext) block.getParent();
+		String first = blocky.getStart().getText();
+		if (blocky.loop_label() != null || first.equals("while") || first.equals("for") || first.equals("loop"))
+			return false;
+		return endsReturnedBlock(blocky);
+	}
+
+	/**
+	 * Yields whether the value of the given block expression (e.g., an
+	 * {@code if}) is the value of the code member: it is the last statement of
+	 * a block whose value is returned (see
+	 * {@link #returnsValue(ParserRuleContext)}), or the body of an arm of a
+	 * {@code match} doing so.
+	 * 
+	 * @param blocky the block expression
+	 * 
+	 * @return {@code true} if the value of {@code blocky} is returned
+	 */
+	private static boolean endsReturnedBlock(Blocky_exprContext blocky) {
+		ParserRuleContext parent = blocky.getParent();
+		if (parent instanceof Match_armsContext) {
+			while (parent instanceof Match_armsContext)
+				parent = parent.getParent();
+			return parent instanceof Blocky_exprContext && endsReturnedBlock((Blocky_exprContext) parent);
+		}
+
+		if (!(parent instanceof Stmt_tailContext))
+			return false;
+		ParserRuleContext stmt = parent.getParent();
+		ParserRuleContext block = stmt.getParent();
+		List<StmtContext> stmts;
+		if (block instanceof BlockContext && ((BlockContext) block).expr() == null)
+			stmts = ((BlockContext) block).stmt();
+		else if (block instanceof Block_with_inner_attrsContext
+				&& ((Block_with_inner_attrsContext) block).expr() == null)
+			stmts = ((Block_with_inner_attrsContext) block).stmt();
+		else
+			// a block followed by the last expression of its block
+			return false;
+		return stmts.get(stmts.size() - 1) == stmt && returnsValue(block);
+	}
+
+	/**
+	 * Yields whether the given block is the body of a code member.
+	 *
+	 * @param block the block
+	 *
+	 * @return {@code true} if {@code block} is the body of a function, a method
+	 *             or a default method of a trait
+	 */
+	private static boolean isBody(ParserRuleContext block) {
+		ParserRuleContext parent = block.getParent();
+		return parent instanceof Fn_declContext || parent instanceof Method_declContext
+				|| parent instanceof Trait_method_declContext;
+	}
+
+	/**
+	 * Enters the scope of a block. The variables declared in the body of a code
+	 * member are visible until its end instead: they are tracked in the root
+	 * scope, that is never exited.
+	 *
+	 * @param block the block
+	 */
+	private void enterScope(ParserRuleContext block) {
+		if (!isBody(block))
+			variables.enterScope();
+	}
+
+	/**
+	 * Exits the scope of a block, whose variables are forgotten after its last
+	 * statement.
+	 *
+	 * @param block  the block
+	 * @param result the first and the last statement of the block
+	 *
+	 * @return {@code result}
+	 */
+	private Pair<Statement, Statement> exitScope(ParserRuleContext block, Pair<Statement, Statement> result) {
+		if (!isBody(block))
+			variables.exitScope(result.getRight());
+		return result;
+	}
+
+	/**
+	 * Tracks a local variable in the innermost scope, from its declaration on.
+	 * A variable with the name of one of an enclosing scope, shadowing it, is
+	 * not tracked: the analysis does not tell them apart, and the variable of
+	 * the enclosing scope is still visible when the inner scope ends.
+	 *
+	 * @param name        the name of the variable
+	 * @param declaration the statement declaring the variable
+	 */
+	private void declare(String name, Statement declaration) {
+		if (!variables.hasVariable(name) || variables.getLatestScope().containsKey(name))
+			variables.addVariable(name, declaration, new Annotations());
+	}
+
+	/**
+	 * Tracks the variables bound by a pattern in the innermost scope (see
+	 * {@link #declare(String, Statement)}).
+	 *
+	 * @param pattern     the pattern
+	 * @param declaration the statement binding the variables of the pattern
+	 */
+	private void declare(RustPattern pattern, Statement declaration) {
+		for (String name : pattern.getBindings())
+			declare(name, declaration);
+	}
+
+	/**
+	 * Makes the variables declared inside a loop visible until its end at most:
+	 * a {@code break} leaves their scopes without reaching the statements
+	 * closing them.
+	 *
+	 * @param first the number of variables of the variable table before the
+	 *                  loop was built
+	 * @param exit  the statement following the loop
+	 */
+	private void forgetAtExit(int first, Statement exit) {
+		CodeMemberDescriptor descriptor = currentCfg.getDescriptor();
+		List<VariableTableEntry> declared = new ArrayList<>(
+				descriptor.getVariables().subList(first, descriptor.getVariables().size()));
+		for (VariableTableEntry variable : declared)
+			if (variable.getScopeEnd() != exit)
+				descriptor.addVariable(new VariableTableEntry(variable.getLocation(),
+						descriptor.getVariables().size(), variable.getScopeStart(), exit, variable.getName()));
 	}
 
 	@Override
@@ -1847,6 +2001,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					RustDestructuringExpression destructuring = new RustDestructuringExpression(currentCfg,
 							locationOf(ctx, filePath), rhs, pattern);
 					currentCfg.addNode(destructuring);
+					declare(pattern, destructuring);
 					return Pair.of(destructuring, destructuring);
 				}
 
@@ -1864,6 +2019,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 				RustLetAssignment assigment = new RustLetAssignment(currentCfg, locationOf(ctx, filePath), var, rhs);
 				currentCfg.addNode(assigment);
+				declare(binding.getName(), assigment);
 
 				return Pair.of(assigment, assigment);
 			}
@@ -1873,6 +2029,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			String name = variable ? ((RustBindingPattern) pattern).getName() : pattern.toString();
 			VariableRef var = new VariableRef(currentCfg, locationOf(ctx, filePath), name, type);
 			currentCfg.addNode(var);
+			declare(pattern, var);
 			return Pair.of(var, var);
 		}
 
@@ -1897,6 +2054,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			NoOp noOp = new NoOp(currentCfg, locationOf(ctx, filePath));
 			currentCfg.addNode(noOp);
 
+			// the variables bound by an if let are forgotten at the end of the
+			// if, as they are bound by its guard also when it does not hold
+			variables.enterScope();
 			List<Expression> elseIfGuardList = new ArrayList<>();
 			for (int i = 0; i < ctx.cond_or_pat().size(); ++i) {
 				Cond_or_patContext copc = ctx.cond_or_pat().get(i);
@@ -1904,6 +2064,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 				Expression guard = visitCond_or_pat(copc);
 				currentCfg.addNode(guard);
+				if (guard instanceof RustDestructuringExpression)
+					declare(((RustDestructuringExpression) guard).getPattern(), guard);
 
 				Pair<Statement, Statement> trueBlock = visitBlock(thenBlock);
 
@@ -1929,10 +2091,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			} else {
 				currentCfg.addEdge(new FalseEdge(elseIfGuardList.get(elseIfGuardList.size() - 1), noOp));
 			}
+			variables.exitScope(noOp);
 
 			firstStmt = elseIfGuardList.get(0);
 			lastStmt = noOp;
 		} else if (ctx.children.get(0).getText().equals("match")) {
+			// the variable holding the scrutinee and the ones bound by the arms
+			// are forgotten at the end of the match, as the guard of an arm
+			// binds its variables also when it does not hold
+			variables.enterScope();
 			Expression expression = visitExpr_no_struct(ctx.expr_no_struct());
 
 			// the scrutinee is evaluated once: a variable is read by the guard
@@ -1948,6 +2115,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				scrutineeAssignment = new RustLetAssignment(currentCfg, expression.getLocation(), scrutinee,
 						expression);
 				currentCfg.addNode(scrutineeAssignment);
+				declare(scrutinee.getName(), scrutineeAssignment);
 			}
 
 			NoOp ending = new NoOp(currentCfg, locationOf(ctx, filePath));
@@ -1982,6 +2150,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					}
 
 					currentCfg.addNode(guard);
+					declare(pattern, guard);
 					resolvedMatchArms.add(Triple.of(guard, arm.getMiddle(), arm.getRight()));
 				}
 
@@ -2072,8 +2241,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				firstStmt = expression;
 				lastStmt = expression;
 			}
+			variables.exitScope(lastStmt);
 		} else if ((loop_label == null && ctx.children.get(0).getText().equals("loop"))
 				|| ctx.children.get(1).getText().equals("loop")) {
+			int declared = currentCfg.getDescriptor().getVariables().size();
 			loops.push(new ControlFlowTracker());
 			Pair<Statement, Statement> stmt = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
@@ -2089,15 +2260,22 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			currentCfg.addEdge(new TrueEdge(guard, stmt.getLeft()));
 			currentCfg.addEdge(new SequentialEdge(stmt.getRight(), guard));
 			exitLoop(guard, noOp, guard, loop_label);
+			forgetAtExit(declared, noOp);
 
 			firstStmt = guard;
 			lastStmt = noOp;
 
 		} else if ((loop_label == null && ctx.children.get(0).getText().equals("while"))
 				|| ctx.children.get(1).getText().equals("while")) {
+			// the variables bound by a while let are forgotten at the end of
+			// the loop
+			int declared = currentCfg.getDescriptor().getVariables().size();
+			variables.enterScope();
 			Expression guard = visitCond_or_pat(ctx.cond_or_pat(0));
 			currentCfg.addNode(guard);
 			currentCfg.addLoopCondition(guard);
+			if (guard instanceof RustDestructuringExpression)
+				declare(((RustDestructuringExpression) guard).getPattern(), guard);
 
 			loops.push(new ControlFlowTracker());
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
@@ -2110,6 +2288,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			currentCfg.addEdge(new FalseEdge(guard, noOp));
 			currentCfg.addEdge(new SequentialEdge(body.getRight(), guard));
 			exitLoop(guard, noOp, guard, loop_label);
+			variables.exitScope(noOp);
+			forgetAtExit(declared, noOp);
 			lastStmt = noOp;
 
 		} else if ((loop_label == null && ctx.children.get(0).getText().equals("for"))
@@ -2148,6 +2328,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			CodeLocation inLocation = new SourceCodeLocation(filePath, getLine(in), getCol(in));
 
 			Expression range = visitExpr_no_struct(ctx.expr_no_struct());
+			// the iterator and the variables bound by the pattern are forgotten
+			// at the end of the loop
+			int declared = currentCfg.getDescriptor().getVariables().size();
+			variables.enterScope();
 			loops.push(new ControlFlowTracker());
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 
@@ -2163,6 +2347,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					nextOf(iterator, patLocation));
 			currentCfg.addNode(forVarAssignment);
 			currentCfg.addEdge(new SequentialEdge(freshAssignment, forVarAssignment));
+			declare(iterator, freshAssignment);
+			declare(name, forVarAssignment);
 
 			// TODO NullLiteral here is to represent the None type, change this
 			// in the future
@@ -2185,6 +2371,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				currentCfg.addNode(destructuring);
 				currentCfg.addEdge(new TrueEdge(guard, destructuring));
 				currentCfg.addEdge(new SequentialEdge(destructuring, body.getLeft()));
+				declare(pattern, destructuring);
 			}
 			currentCfg.addEdge(new FalseEdge(guard, noOp));
 
@@ -2196,6 +2383,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			currentCfg.addEdge(new SequentialEdge(body.getRight(), increment));
 			currentCfg.addEdge(new SequentialEdge(increment, guard));
 			exitLoop(guard, noOp, increment, loop_label);
+			variables.exitScope(noOp);
+			forgetAtExit(declared, noOp);
 
 			firstStmt = freshAssignment;
 			lastStmt = noOp;

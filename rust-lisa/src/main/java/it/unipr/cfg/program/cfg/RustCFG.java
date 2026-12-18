@@ -1,12 +1,16 @@
 package it.unipr.cfg.program.cfg;
 
+import it.unipr.cfg.expression.comparison.RustAndExpression;
 import it.unipr.cfg.expression.literal.RustUnitLiteral;
+import it.unipr.cfg.expression.unary.RustDestructuringExpression;
 import it.unipr.cfg.expression.unary.RustTryExpression;
+import it.unipr.cfg.statement.assignment.RustLetAssignment;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMemberDescriptor;
+import it.unive.lisa.program.cfg.VariableTableEntry;
 import it.unive.lisa.program.cfg.controlFlow.Loop;
 import it.unive.lisa.program.cfg.edge.Edge;
 import it.unive.lisa.program.cfg.edge.FalseEdge;
@@ -88,6 +92,52 @@ public class RustCFG extends CFG {
 		// the new node takes the place of the old one also as entrypoint
 		if (getEntrypoints().remove(oldNode))
 			getEntrypoints().add(newNode);
+
+		// and in the scopes of the variables
+		for (VariableTableEntry variable : getDescriptor().getVariables()) {
+			if (variable.getScopeStart() == oldNode)
+				variable.setScopeStart(newNode);
+			if (variable.getScopeEnd() == oldNode)
+				variable.setScopeEnd(newNode);
+		}
+	}
+
+	/**
+	 * Keeps visible the variables whose scope ended at a {@link NoOp}, if
+	 * {@link #simplify()} moved its end to a statement declaring a variable
+	 * with the same name (e.g., {@code let i = 10;} following {@code for i in
+	 * 0..3 { }}): they would be forgotten after it, while they are the variable
+	 * it declares.
+	 *
+	 * @param moved the variables whose scope ended at a {@link NoOp}
+	 */
+	private static void keepRedeclaredVariables(List<VariableTableEntry> moved) {
+		for (VariableTableEntry variable : moved)
+			if (variable.getScopeEnd() != null && declares(variable.getScopeEnd(), variable.getName()))
+				variable.setScopeEnd(null);
+	}
+
+	/**
+	 * Yields whether the given statement declares a variable with the given
+	 * name.
+	 *
+	 * @param statement the statement
+	 * @param name      the name of the variable
+	 *
+	 * @return {@code true} if {@code statement} is a {@code let} of a variable
+	 *             named {@code name} or a pattern binding it
+	 */
+	private static boolean declares(Statement statement, String name) {
+		if (statement instanceof RustLetAssignment) {
+			Expression left = ((RustLetAssignment) statement).getLeft();
+			return left instanceof VariableRef && ((VariableRef) left).getName().equals(name);
+		}
+		if (statement instanceof RustAndExpression)
+			// a pattern with a condition, in a match arm
+			return declares(((RustAndExpression) statement).getLeft(), name);
+		if (statement instanceof RustDestructuringExpression)
+			return ((RustDestructuringExpression) statement).getPattern().getBindings().contains(name);
+		return false;
 	}
 
 	/**
@@ -229,7 +279,12 @@ public class RustCFG extends CFG {
 			}
 		}
 
+		List<VariableTableEntry> endingAtNoOps = getDescriptor().getVariables()
+				.stream()
+				.filter(variable -> variable.getScopeEnd() instanceof NoOp)
+				.collect(Collectors.toList());
 		simplify();
+		keepRedeclaredVariables(endingAtNoOps);
 
 		Set<Edge> toRemove = new HashSet<>();
 		Set<Edge> toAdd = new HashSet<>();
