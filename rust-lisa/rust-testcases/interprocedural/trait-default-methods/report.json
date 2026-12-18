@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_Shape.greet(&Shape_self)_624058100.graph.json", "()_rust-testcases_interprocedural_trait-default-methods_trait-default-methods.rs.main().graph.json", "i32_Shape.base()_624069570.graph.json", "i32_Shape.clamp(&Shape_self,_i32_x)_624066656.graph.json", "i32_Shape.clamp(&Shape_self,_i32_x)_624067586.graph.json", "i32_Shape.clamp(&Shape_self,_i32_x)_624068516.graph.json", "i32_Shape.name(&Shape_self)_624064610.graph.json", "i32_Square.sides(&Square_self)_624065757.graph.json", "i32_Triangle.name(&Triangle_self)_624064641.graph.json", "i32_Triangle.sides(&Triangle_self)_624077289.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "8",
+    "duration" : "37ms",
+    "end" : "2026-12-18T11:44:19.580+01:00",
+    "expressions" : "52",
+    "files" : "10",
+    "globals" : "2",
+    "members" : "9",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-18T11:44:19.543+01:00",
+    "statements" : "24",
+    "units" : "4",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/trait-default-methods"
+  }
+}

@@ -735,15 +735,18 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		// TODO Skipping where_clause?
 		if (ctx.block_with_inner_attrs() != null) {
-
-			currentCfg = new RustCFG(descriptor, head.isUnsafe());
+			// a default method, built as the methods of impl blocks
+			RustCFG rustCFG = new RustCFG(descriptor, head.isUnsafe());
+			currentCfg = rustCFG;
 			collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
 			currentCfg.getEntrypoints().add(storeBorrowedParameters(body.getLeft(), parametersArray));
-			addEarlyReturns(currentCfg);
 
-			return currentCfg;
+			rustCFG.finalize(ctx);
+			addEarlyReturns(rustCFG);
+
+			return rustCFG;
 		} else {
 			return new AbstractCodeMember(descriptor);
 		}

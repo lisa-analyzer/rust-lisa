@@ -128,4 +128,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/try-operator", "try-operator.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testTraitDefaultMethods() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/trait-default-methods",
+				"trait-default-methods.rs");
+		perform(conf);
+	}
 }

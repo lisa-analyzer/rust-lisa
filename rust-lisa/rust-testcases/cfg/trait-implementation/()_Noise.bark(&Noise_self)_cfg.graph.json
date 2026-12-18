@@ -1,0 +1,1 @@
+{"name":"() Noise::bark(&Noise self)","description":null,"nodes":[{"id":0,"subNodes":[1],"text":"println!(\"Bark!\")"},{"id":1,"text":"\"Bark!\""},{"id":2,"text":"ret"}],"edges":[{"sourceId":0,"destId":2,"kind":"SequentialEdge"}],"descriptions":[]}

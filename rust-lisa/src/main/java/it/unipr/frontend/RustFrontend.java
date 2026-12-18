@@ -219,8 +219,11 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			} else if (ctx.trait_decl() != null) {
 				Trait_declContext trait = ctx.trait_decl();
 				String name = module.declareType(trait.ident().getText());
-				RustTraitType.lookup(name, new RustTraitUnit(locationOf(trait, file), program, name,
-						trait.getChild(0).getText().equals("unsafe")));
+				RustTraitUnit unit = new RustTraitUnit(locationOf(trait, file), program, name,
+						trait.getChild(0).getText().equals("unsafe"));
+				RustTraitType.lookup(name, unit);
+				// the default methods of the trait are code of the program
+				program.addUnit(unit);
 			} else if (ctx.fn_decl() != null)
 				module.declareFunction(ctx.fn_decl().fn_head().ident().getText());
 			else if (ctx.use_decl() != null)
