@@ -149,4 +149,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"tuple-parameters.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testTailExpressions() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/tail-expressions",
+				"tail-expressions.rs");
+		perform(conf);
+	}
 }
