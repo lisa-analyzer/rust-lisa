@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_interprocedural_parameter-references_parameter-references.rs.main().graph.json", "()_rust-testcases_interprocedural_parameter-references_parameter-references.rs.set(&muti32_r)_1383802922.graph.json", "i32_rust-testcases_interprocedural_parameter-references_parameter-references.rs.call(i32_v)_714332615.graph.json", "i32_rust-testcases_interprocedural_parameter-references_parameter-references.rs.move_right(Point_p)_714358593.graph.json", "i32_rust-testcases_interprocedural_parameter-references_parameter-references.rs.read(i32_v)_714332553.graph.json", "i32_rust-testcases_interprocedural_parameter-references_parameter-references.rs.write(i32_v)_714333545.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "6",
+    "duration" : "10ms",
+    "end" : "2026-12-17T23:26:19.310+01:00",
+    "expressions" : "54",
+    "files" : "6",
+    "globals" : "2",
+    "members" : "6",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T23:26:19.300+01:00",
+    "statements" : "21",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/parameter-references"
+  }
+}

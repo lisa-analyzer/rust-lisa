@@ -1,6 +1,5 @@
 package it.unipr.cfg.expression.literal;
 
-import it.unipr.cfg.expression.literal.enums.RustEnumTupleLiteral;
 import it.unipr.cfg.type.composite.RustTupleType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
@@ -36,8 +35,7 @@ import java.util.stream.Collectors;
 public class RustTupleLiteral extends NaryExpression {
 
 	/**
-	 * Computes the semantic of the TupleLiteral, wheter it is a
-	 * {@link RustTupleLiteral} or a {@link RustEnumTupleLiteral}.
+	 * Computes the semantics of a tuple literal.
 	 * 
 	 * @param location        the codelocation where this semantics is going to
 	 *                            be calculated

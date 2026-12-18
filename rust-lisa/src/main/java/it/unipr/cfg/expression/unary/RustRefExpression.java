@@ -19,7 +19,11 @@ import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.AccessChild;
 import it.unive.lisa.symbolic.heap.HeapDereference;
 import it.unive.lisa.symbolic.heap.HeapReference;
+import it.unive.lisa.symbolic.heap.MemoryAllocation;
+import it.unive.lisa.symbolic.value.Identifier;
 import it.unive.lisa.symbolic.value.MemoryPointer;
+import it.unive.lisa.symbolic.value.ValueExpression;
+import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import java.util.ArrayList;
@@ -85,6 +89,26 @@ public class RustRefExpression extends UnaryExpression {
 			throws SemanticException {
 		CodeLocation location = pp.getLocation();
 		AnalysisState<A> result = state.bottomExecution();
+		if (expr instanceof ValueExpression && !(expr instanceof Identifier)
+				|| expr instanceof MemoryPointer && expr.getStaticType() instanceof RustReferenceType) {
+			// a value that is not in memory (e.g., &5, &(a + b), or the
+			// reference in &&x): as Rust does, it is stored in a temporary
+			// location, which the reference points to
+			MemoryAllocation allocation = new MemoryAllocation(expr.getStaticType(), location);
+			AnalysisState<A> allocated = analysis.smallStepSemantics(state, allocation, pp);
+			HeapReference pointer = new HeapReference(new ReferenceType(expr.getStaticType()), allocation, location);
+			for (SymbolicExpression rewritten : analysis.rewrite(allocated, pointer, pp)) {
+				if (!(rewritten instanceof MemoryPointer))
+					continue;
+				AllocationSite temporary = (AllocationSite) ((MemoryPointer) rewritten).getReferencedLocation();
+				AnalysisState<A> stored = analysis.assign(allocated, temporary, expr, pp);
+				for (Type type : analysis.getRuntimeTypesOf(state, expr, pp))
+					result = result.lub(analysis.smallStepSemantics(stored,
+							new MemoryPointer(new RustReferenceType(type, mutable), temporary, location), pp));
+			}
+			return result;
+		}
+
 		for (Type type : analysis.getRuntimeTypesOf(state, expr, pp)) {
 			RustReferenceType refType = new RustReferenceType(type, mutable);
 

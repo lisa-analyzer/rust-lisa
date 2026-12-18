@@ -1,0 +1,381 @@
+package it.unipr.frontend;
+
+import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
+import it.unive.lisa.program.CodeUnit;
+import it.unive.lisa.program.Program;
+import it.unive.lisa.program.ProgramUnit;
+import it.unive.lisa.program.cfg.CodeLocation;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.apache.commons.lang3.tuple.Pair;
+
+/**
+ * A Rust module: the crate root, or a module declared by {@code mod}, either
+ * inline ({@code mod m { .. }}) or in its own file ({@code mod m;}). Each
+ * module but the crate root is a {@link CodeUnit} named after its path from the
+ * crate root (e.g., {@code geometry::shapes}), holding its functions. The
+ * structs, enums and traits declared in a module are named after its path too
+ * (e.g., {@code geometry::Point}), while the items of the crate root keep their
+ * names. Like the scope of a compilation unit in jlisa, a module records the
+ * items declared in it and the names imported by its {@code use} declarations,
+ * to resolve the names used in its code.
+ *
+ * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
+ */
+public class RustModule {
+
+	/**
+	 * The bound on the imports followed when resolving a name, so that cyclic
+	 * imports (e.g., {@code use a::b;} in a module and {@code use b::a;} in
+	 * another) do not loop.
+	 */
+	private static final int MAX_IMPORTS = 32;
+
+	private final String path;
+
+	private final RustModule parent;
+
+	private final ProgramUnit unit;
+
+	private final String filePath;
+
+	private final String directory;
+
+	private final Mod_bodyContext body;
+
+	private final Map<String, RustModule> modules = new HashMap<>();
+
+	private final Set<String> functions = new HashSet<>();
+
+	private final Set<String> types = new HashSet<>();
+
+	private final Map<String, List<String>> imports = new HashMap<>();
+
+	private final List<List<String>> globs = new ArrayList<>();
+
+	/**
+	 * Builds the crate root.
+	 *
+	 * @param unit      the unit of the crate root, holding its functions
+	 * @param filePath  the file of the crate root
+	 * @param directory the directory where the files of its modules are
+	 * @param body      the items of the crate root
+	 */
+	public RustModule(ProgramUnit unit, String filePath, String directory, Mod_bodyContext body) {
+		this(null, "", unit, filePath, directory, body);
+	}
+
+	private RustModule(RustModule parent, String path, ProgramUnit unit, String filePath, String directory,
+			Mod_bodyContext body) {
+		this.parent = parent;
+		this.path = path;
+		this.unit = unit;
+		this.filePath = filePath;
+		this.directory = directory;
+		this.body = body;
+	}
+
+	/**
+	 * Declares a module in this one, adding its unit to the program.
+	 *
+	 * @param name     the name of the module
+	 * @param location the location where the module is declared
+	 * @param filePath the file holding the items of the module
+	 * @param body     the items of the module
+	 *
+	 * @return the module
+	 */
+	public RustModule declareModule(String name, CodeLocation location, String filePath, Mod_bodyContext body) {
+		String path = qualify(name);
+		CodeUnit unit = new CodeUnit(location, getProgram(), path);
+		getProgram().addUnit(unit);
+		RustModule module = new RustModule(this, path, unit, filePath, new File(directory, name).getPath(), body);
+		modules.put(name, module);
+		return module;
+	}
+
+	/**
+	 * Declares a function in this module.
+	 *
+	 * @param name the name of the function
+	 */
+	public void declareFunction(String name) {
+		functions.add(name);
+	}
+
+	/**
+	 * Declares a struct, an enum or a trait in this module.
+	 *
+	 * @param name the name of the type
+	 *
+	 * @return the full name of the type
+	 */
+	public String declareType(String name) {
+		types.add(name);
+		return qualify(name);
+	}
+
+	/**
+	 * Records an import of this module, e.g., {@code use geometry::Point;} or
+	 * {@code use geometry::double as twice;}.
+	 *
+	 * @param alias  the name the imported item has in this module
+	 * @param target the path of the imported item
+	 */
+	public void addImport(String alias, List<String> target) {
+		imports.put(alias, target);
+	}
+
+	/**
+	 * Records a glob import of this module, e.g., {@code use geometry::*;}.
+	 *
+	 * @param target the path of the module whose items are imported
+	 */
+	public void addGlob(List<String> target) {
+		globs.add(target);
+	}
+
+	/**
+	 * Yields the full name of an item declared in this module.
+	 *
+	 * @param name the name of the item
+	 *
+	 * @return the full name of the item
+	 */
+	public String qualify(String name) {
+		return path.isEmpty() ? name : path + "::" + name;
+	}
+
+	/**
+	 * Yields the name of the unit (a module, a struct, an enum or a trait)
+	 * denoted by the given path in this module, e.g., {@code geometry::shapes}
+	 * or {@code super::Point}.
+	 *
+	 * @param segments the segments of the path
+	 *
+	 * @return the name of the unit, or {@code null} if the path denotes no unit
+	 *             of the crate
+	 */
+	public String resolveUnit(List<String> segments) {
+		Object target = walk(segments, 0);
+		return target instanceof RustModule ? ((RustModule) target).unit.getName() : (String) target;
+	}
+
+	/**
+	 * Yields the full name of the struct, enum or trait denoted by the given
+	 * path in this module, e.g., {@code Point} or {@code geometry::Point}.
+	 *
+	 * @param segments the segments of the path
+	 *
+	 * @return the full name of the type, or {@code null} if the path denotes no
+	 *             type of the crate
+	 */
+	public String resolveType(List<String> segments) {
+		Object target = walk(segments, 0);
+		return target instanceof String ? (String) target : null;
+	}
+
+	/**
+	 * Yields the qualifier and the name of the function called by its name in
+	 * this module, that is, a function declared in this module or imported by a
+	 * {@code use} declaration. Calls to the functions of the crate root are not
+	 * qualified (as they were before modules were supported), unless a module
+	 * declares a function with the same name.
+	 *
+	 * @param name the name used in the call
+	 *
+	 * @return the qualifier and the name of the function, or {@code null} if
+	 *             the function is not declared in the crate (e.g., an extern
+	 *             function)
+	 */
+	public Pair<String, String> resolveFunction(String name) {
+		if (functions.contains(name))
+			return Pair.of(qualifierOf(name), name);
+
+		List<String> imported = imports.get(name);
+		if (imported != null && imported.size() > 1) {
+			Object container = walk(imported.subList(0, imported.size() - 1), 0);
+			String target = imported.get(imported.size() - 1);
+			if (container instanceof RustModule && ((RustModule) container).functions.contains(target))
+				return Pair.of(((RustModule) container).qualifierOf(target), target);
+		}
+
+		for (List<String> glob : globs) {
+			Object container = walk(glob, 0);
+			if (container instanceof RustModule && ((RustModule) container).functions.contains(name))
+				return Pair.of(((RustModule) container).qualifierOf(name), name);
+		}
+
+		return null;
+	}
+
+	private String qualifierOf(String function) {
+		return parent != null || getRoot().declaredInModules(function) ? unit.getName() : null;
+	}
+
+	private boolean declaredInModules(String function) {
+		for (RustModule module : modules.values())
+			if (module.functions.contains(function) || module.declaredInModules(function))
+				return true;
+		return false;
+	}
+
+	/**
+	 * Yields the module or the full name of the type denoted by the given name
+	 * in this module: a module or a type declared in it, or imported by a
+	 * {@code use} declaration.
+	 */
+	private Object lookup(String name, int depth) {
+		if (modules.containsKey(name))
+			return modules.get(name);
+		if (types.contains(name))
+			return qualify(name);
+
+		if (depth > MAX_IMPORTS)
+			return null;
+
+		List<String> imported = imports.get(name);
+		if (imported != null)
+			return walk(imported, depth + 1);
+
+		for (List<String> glob : globs) {
+			Object container = walk(glob, depth + 1);
+			if (container instanceof RustModule) {
+				RustModule module = (RustModule) container;
+				if (module.modules.containsKey(name))
+					return module.modules.get(name);
+				if (module.types.contains(name))
+					return module.qualify(name);
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Yields the module or the full name of the type denoted by the given path
+	 * in this module. A path starts from the crate root ({@code crate}), this
+	 * module ({@code self}), its parent ({@code super}), or a name in this
+	 * module, else in the crate root (as paths in Rust 2015).
+	 */
+	private Object walk(List<String> segments, int depth) {
+		if (segments.isEmpty())
+			return null;
+
+		Object current = this;
+		int i = 0;
+		switch (segments.get(0)) {
+		case "crate":
+			current = getRoot();
+			i = 1;
+			break;
+		case "self":
+			i = 1;
+			break;
+		case "super":
+			break;
+		default:
+			current = lookup(segments.get(0), depth);
+			if (current == null)
+				current = getRoot().lookup(segments.get(0), depth);
+			i = 1;
+		}
+
+		for (; i < segments.size() && current != null; i++) {
+			if (!(current instanceof RustModule))
+				// e.g., an item of a type
+				return null;
+			RustModule module = (RustModule) current;
+			String segment = segments.get(i);
+			current = segment.equals("super") ? module.parent
+					: segment.equals("self") ? module : module.lookup(segment, depth);
+		}
+
+		return current;
+	}
+
+	/**
+	 * Yields the crate root.
+	 *
+	 * @return the crate root
+	 */
+	public RustModule getRoot() {
+		return parent == null ? this : parent.getRoot();
+	}
+
+	/**
+	 * Yields whether this module is the crate root.
+	 *
+	 * @return whether this module is the crate root
+	 */
+	public boolean isRoot() {
+		return parent == null;
+	}
+
+	/**
+	 * Yields the module with the given name declared in this one.
+	 *
+	 * @param name the name of the module
+	 *
+	 * @return the module, or {@code null} if no such module is declared
+	 */
+	public RustModule getModule(String name) {
+		return modules.get(name);
+	}
+
+	/**
+	 * Yields the unit of this module, holding its functions.
+	 *
+	 * @return the unit of this module
+	 */
+	public ProgramUnit getUnit() {
+		return unit;
+	}
+
+	/**
+	 * Yields the program this module belongs to.
+	 *
+	 * @return the program
+	 */
+	public Program getProgram() {
+		return unit.getProgram();
+	}
+
+	/**
+	 * Yields the file holding the items of this module.
+	 *
+	 * @return the file path
+	 */
+	public String getFilePath() {
+		return filePath;
+	}
+
+	/**
+	 * Yields the directory where the files of the modules declared by
+	 * {@code mod m;} in this one are: {@code m.rs} or {@code m/mod.rs} in it.
+	 *
+	 * @return the directory
+	 */
+	public String getDirectory() {
+		return directory;
+	}
+
+	/**
+	 * Yields the items of this module.
+	 *
+	 * @return the items of this module
+	 */
+	public Mod_bodyContext getBody() {
+		return body;
+	}
+
+	@Override
+	public String toString() {
+		return path.isEmpty() ? "crate" : path;
+	}
+}

@@ -1,26 +1,34 @@
 package it.unipr.cfg.program.cfg;
 
 import it.unipr.cfg.expression.literal.RustUnitLiteral;
+import it.unipr.cfg.expression.unary.RustTryExpression;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unive.lisa.program.cfg.CFG;
+import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMemberDescriptor;
 import it.unive.lisa.program.cfg.controlFlow.Loop;
 import it.unive.lisa.program.cfg.edge.Edge;
 import it.unive.lisa.program.cfg.edge.FalseEdge;
 import it.unive.lisa.program.cfg.edge.SequentialEdge;
 import it.unive.lisa.program.cfg.edge.TrueEdge;
+import it.unive.lisa.program.cfg.statement.Assignment;
 import it.unive.lisa.program.cfg.statement.Expression;
+import it.unive.lisa.program.cfg.statement.NaryExpression;
 import it.unive.lisa.program.cfg.statement.NoOp;
 import it.unive.lisa.program.cfg.statement.Ret;
 import it.unive.lisa.program.cfg.statement.Return;
 import it.unive.lisa.program.cfg.statement.Statement;
+import it.unive.lisa.program.cfg.statement.VariableRef;
+import it.unive.lisa.type.Type;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -80,6 +88,23 @@ public class RustCFG extends CFG {
 		// the new node takes the place of the old one also as entrypoint
 		if (getEntrypoints().remove(oldNode))
 			getEntrypoints().add(newNode);
+	}
+
+	/**
+	 * Yields whether the given expression contains a {@code ?} operator.
+	 * 
+	 * @param expr the expression
+	 * 
+	 * @return whether {@code expr} contains a {@code ?} operator
+	 */
+	private static boolean hasTryOperator(Expression expr) {
+		if (expr instanceof RustTryExpression)
+			return true;
+		if (expr instanceof NaryExpression)
+			for (Expression sub : ((NaryExpression) expr).getSubExpressions())
+				if (hasTryOperator(sub))
+					return true;
+		return false;
 	}
 
 	/**
@@ -168,20 +193,39 @@ public class RustCFG extends CFG {
 				addEdge(new SequentialEdge(noOp, onlyNode));
 			}
 
-			List<Pair<Statement, Return>> toSwitchList = new ArrayList<>();
+			List<Pair<Statement, Statement>> toSwitchList = new ArrayList<>();
+			Map<Statement, Return> yields = new HashMap<>();
+			CodeLocation location = getDescriptor().getLocation();
 			for (Statement stmt : nodes)
 				if (stmt instanceof RustReturnKeeper) {
 					Expression value = ((RustReturnKeeper) stmt).getSubExpression();
 
-					Return ret = new Return(this, getDescriptor().getLocation(), value);
-
-					toSwitchList.add(Pair.of(stmt, ret));
+					if (!hasTryOperator(value))
+						toSwitchList.add(Pair.of(stmt, new Return(this, location, value)));
+					else {
+						// the residual of a ? operator must be caught by the
+						// statement containing it, that cannot be a return:
+						// the value is assigned before returning, as
+						// CFGTweaker.splitProtectedYields does
+						String name = "yield@" + value.getLocation();
+						Type type = value.getStaticType();
+						Assignment assign = new Assignment(this, value.getLocation(),
+								new VariableRef(this, value.getLocation(), name, type), value);
+						toSwitchList.add(Pair.of(stmt, assign));
+						yields.put(assign, new Return(this, location, new VariableRef(this, location, name, type)));
+					}
 				}
 
-			for (Pair<Statement, Return> toSwitch : toSwitchList) {
+			for (Pair<Statement, Statement> toSwitch : toSwitchList) {
 				addNode(toSwitch.getRight());
 				switchLeafNodes(toSwitch.getLeft(), toSwitch.getRight());
 				getNodeList().removeNode(toSwitch.getLeft());
+
+				Return ret = yields.get(toSwitch.getRight());
+				if (ret != null) {
+					addNode(ret);
+					addEdge(new SequentialEdge(toSwitch.getRight(), ret));
+				}
 			}
 		}
 

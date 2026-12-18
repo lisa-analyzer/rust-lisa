@@ -4,6 +4,7 @@ import static it.unipr.frontend.RustFrontendUtilities.getCol;
 import static it.unipr.frontend.RustFrontendUtilities.getLine;
 import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 
+import it.unipr.cfg.expression.RustRangeFullExpression;
 import it.unipr.cfg.expression.RustVariableRef;
 import it.unipr.cfg.expression.binary.RustAccessMemberExpression;
 import it.unipr.cfg.expression.binary.RustArrayAccess;
@@ -44,7 +45,9 @@ import it.unipr.cfg.expression.unary.RustDestructuringExpression;
 import it.unipr.cfg.expression.unary.RustDoubleRefExpression;
 import it.unipr.cfg.expression.unary.RustNotExpression;
 import it.unipr.cfg.expression.unary.RustRangeFromExpression;
+import it.unipr.cfg.expression.unary.RustRangeToExpression;
 import it.unipr.cfg.expression.unary.RustRefExpression;
+import it.unipr.cfg.expression.unary.RustTryExpression;
 import it.unipr.cfg.pattern.RustBindingPattern;
 import it.unipr.cfg.pattern.RustEnumVariantPattern;
 import it.unipr.cfg.pattern.RustLiteralPattern;
@@ -59,7 +62,6 @@ import it.unipr.cfg.pattern.RustWildcardPattern;
 import it.unipr.cfg.program.cfg.RustCFG;
 import it.unipr.cfg.program.cfg.RustCodeMememberDescriptor;
 import it.unipr.cfg.program.cfg.RustParameter;
-import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.program.unit.RustTraitUnit;
 import it.unipr.cfg.statement.assignment.RustAssignment;
 import it.unipr.cfg.statement.assignment.RustLetAssignment;
@@ -71,7 +73,6 @@ import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustForeignType;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.composite.RustStructType;
-import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.composite.RustTupleType;
 import it.unipr.cfg.type.composite.enums.RustEnumSimpleVariant;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
@@ -87,6 +88,7 @@ import it.unipr.cfg.utils.keeper.RustMethodKeeper;
 import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unipr.cfg.utils.keeper.RustTupleAccessKeeper;
 import it.unipr.frontend.RustFrontend;
+import it.unipr.frontend.RustModule;
 import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
@@ -103,11 +105,16 @@ import it.unive.lisa.program.cfg.CodeMember;
 import it.unive.lisa.program.cfg.CodeMemberDescriptor;
 import it.unive.lisa.program.cfg.Parameter;
 import it.unive.lisa.program.cfg.edge.Edge;
+import it.unive.lisa.program.cfg.edge.ErrorEdge;
 import it.unive.lisa.program.cfg.edge.FalseEdge;
 import it.unive.lisa.program.cfg.edge.SequentialEdge;
 import it.unive.lisa.program.cfg.edge.TrueEdge;
+import it.unive.lisa.program.cfg.protection.CatchBlock;
+import it.unive.lisa.program.cfg.protection.ProtectedBlock;
+import it.unive.lisa.program.cfg.protection.ProtectionBlock;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.NoOp;
+import it.unive.lisa.program.cfg.statement.Return;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.VariableRef;
 import it.unive.lisa.program.cfg.statement.call.Call.CallType;
@@ -124,8 +131,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.antlr.v4.runtime.CharStreams;
@@ -146,6 +155,11 @@ import org.apache.commons.lang3.tuple.Triple;
 public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	/**
+	 * The module where the code is, resolving the names it uses.
+	 */
+	private final RustModule module;
+
+	/**
 	 * File path of the Rust program to be analyzed.
 	 */
 	private final String filePath;
@@ -156,9 +170,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	private final Program program;
 
 	/**
-	 * Current compilation unit to which code members should be added.
+	 * Current unit to which code members should be added.
 	 */
-	private final CompilationUnit unit;
+	private final Unit unit;
 
 	/**
 	 * The number of iterators of {@code for} loops built so far, used to give
@@ -177,6 +191,18 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * far, used to give each {@code match} its own variable
 	 */
 	private int scrutinees = 0;
+
+	/**
+	 * The {@code ?} operators of the code member being built, whose early
+	 * returns are added once it is built (see {@link #addEarlyReturns(CFG)})
+	 */
+	private final List<RustTryExpression> tries = new ArrayList<>();
+
+	/**
+	 * The number of variables holding a residual returned by a {@code ?}
+	 * operator built so far, used to give each early return its own variable
+	 */
+	private int residuals = 0;
 
 	/**
 	 * Current control-flow graph to which code members should be added.
@@ -218,15 +244,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	/**
 	 * Builds a code member visitor for Rust.
 	 * 
-	 * @param filePath file path of the Rust program to be analyzed
-	 * @param program  reference to the LiSA program that it is currently
-	 *                     analyzed
-	 * @param unit     current compilation unit to which code members should be
-	 *                     added
+	 * @param module the module where the code is
+	 * @param unit   current unit to which code members should be added (the
+	 *                   module, or a struct, an enum or a trait)
 	 */
-	public RustCodeMemberVisitor(String filePath, Program program, CompilationUnit unit) {
-		this.filePath = filePath;
-		this.program = program;
+	public RustCodeMemberVisitor(RustModule module, Unit unit) {
+		this.module = module;
+		this.filePath = module.getFilePath();
+		this.program = module.getProgram();
 		this.unit = unit;
 	}
 
@@ -240,11 +265,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	/**
-	 * Yields the current compilation unit.
+	 * Yields the current unit.
 	 * 
-	 * @return the current compilation unit
+	 * @return the current unit
 	 */
-	public CompilationUnit getCompilationUnit() {
+	public Unit getUnit() {
 		return unit;
 	}
 
@@ -266,7 +291,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Type returnType = RustUnitType.getInstance();
 		if (ctx.fn_rtype() != null)
-			returnType = new RustTypeVisitor(filePath, unit, program).visitFn_rtype(ctx.fn_rtype());
+			returnType = new RustTypeVisitor(module, unit).visitFn_rtype(ctx.fn_rtype());
 
 		if (returnType.isInMemoryType())
 			returnType = new ReferenceType(returnType);
@@ -285,11 +310,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 		Pair<Statement, Statement> block = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
-		currentCfg.getEntrypoints().add(block.getLeft());
+		currentCfg.getEntrypoints().add(storeBorrowedParameters(block.getLeft(), parametersArray));
 
 		rustCFG.finalize(ctx);
+		addEarlyReturns(rustCFG);
 
-		if (cfgDesc.getName().equals("main"))
+		if (cfgDesc.getName().equals("main") && module.isRoot())
 			program.getEntryPoints().add(rustCFG);
 
 		return rustCFG;
@@ -325,9 +351,43 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	/**
+	 * Stores the parameters whose address is taken (see
+	 * {@link #collectBorrowedVariables(ParseTree, Parameter[])}) in their
+	 * memory cells before the body of the function, as a {@code let} does for
+	 * the other variables (e.g., {@code let v = v} for a parameter {@code v}),
+	 * at the location of the parameter.
+	 *
+	 * @param body    the first statement of the body of the function
+	 * @param formals the parameters of the function
+	 *
+	 * @return the first statement of the function
+	 */
+	private Statement storeBorrowedParameters(Statement body, Parameter[] formals) {
+		Statement next = body;
+		for (int i = formals.length - 1; i >= 0; i--) {
+			Parameter formal = formals[i];
+			if (!currentCfg.isBorrowed(formal.getName()))
+				continue;
+
+			CodeLocation location = formal.getLocation();
+			boolean mutable = formal instanceof RustParameter && ((RustParameter) formal).isMutable();
+			RustLetAssignment store = new RustLetAssignment(currentCfg, location,
+					new RustVariableRef(currentCfg, location, formal.getName(), mutable, formal.getStaticType()),
+					new VariableRef(currentCfg, location, formal.getName(), formal.getStaticType()));
+			currentCfg.addNode(store);
+			currentCfg.addEdge(new SequentialEdge(store, next));
+			next = store;
+		}
+		return next;
+	}
+
+	/**
 	 * Registers in {@link #currentCfg} the local variables whose address is
 	 * taken in the given body, that is, the variables {@code x} appearing in
-	 * {@code &x}, {@code &mut x} or {@code &&x}. Parameters are not registered.
+	 * {@code &x}, {@code &mut x}, {@code &&x} or {@code &x[..]}, and the
+	 * receivers of method calls. Parameters are registered only in the first
+	 * case, and {@code self} never (it is already a reference, or a value
+	 * passed by the caller).
 	 * 
 	 * @param body    the body of the function
 	 * @param formals the parameters of the function
@@ -349,9 +409,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 			if (operand != null) {
 				String operator = tree.getChild(0).getText();
-				String name = operand.getText();
+				// a slice starting from the first element of an array borrows
+				// the whole array (e.g., &arr[..] or &mut arr[..2], see
+				// RustArrayAccess)
+				String name = operand.getText().replaceFirst("^(.*)\\[(0)?\\.\\.[^\\[\\]]*\\]$", "$1");
 				if ((operator.equals("&") || operator.equals("&&"))
-						&& name.matches("[A-Za-z_][A-Za-z0-9_]*") && !names.contains(name))
+						&& name.matches("[A-Za-z_][A-Za-z0-9_]*") && !name.equals("self"))
 					currentCfg.addBorrowedVariable(name);
 			}
 
@@ -544,7 +607,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			if (ctx.children.get(1).getText().equals("mut"))
 				mutable = true;
 
-			Type type = new RustTypeVisitor(filePath, unit, program).visitTy_sum(ctx.ty_sum());
+			Type type = new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
 			unit.addGlobal(new Global(locationOf(ctx, filePath), unit, ctx.ident().getText(), true, type));
 		} else if (ctx.children.get(0).getText().equals("type")) {
 			RustForeignType foreignType = new RustForeignType(ctx.ident().getText());
@@ -597,7 +660,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	private Global constant(ParserRuleContext ctx, IdentContext name, Ty_sumContext type) {
 		return new Global(locationOf(ctx, filePath), unit, name.getText(), false,
-				new RustTypeVisitor(filePath, unit, program).visitTy_sum(type));
+				new RustTypeVisitor(module, unit).visitTy_sum(type));
 	}
 
 	@Override
@@ -609,7 +672,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Type returnType = RustUnitType.getInstance();
 		if (ctx.fn_rtype() != null)
-			returnType = new RustTypeVisitor(filePath, unit, program).visitFn_rtype(ctx.fn_rtype());
+			returnType = new RustTypeVisitor(module, unit).visitFn_rtype(ctx.fn_rtype());
 
 		if (returnType.isInMemoryType())
 			returnType = new ReferenceType(returnType);
@@ -632,9 +695,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 		Pair<Statement, Statement> block = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
-		currentCfg.getEntrypoints().add(block.getLeft());
+		currentCfg.getEntrypoints().add(storeBorrowedParameters(block.getLeft(), parametersArray));
 
 		rustCFG.finalize(ctx);
+		addEarlyReturns(rustCFG);
 
 		return rustCFG;
 	}
@@ -650,7 +714,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Type returnType = RustUnitType.getInstance();
 		if (ctx.rtype() != null)
-			returnType = new RustTypeVisitor(filePath, unit, program).visitRtype(ctx.rtype());
+			returnType = new RustTypeVisitor(module, unit).visitRtype(ctx.rtype());
 
 		boolean isInstance = false;
 		if (parameters.size() > 0 && parameters.get(0) != null && parameters.get(0).getName().equals("self"))
@@ -666,7 +730,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			collectBorrowedVariables(ctx.block_with_inner_attrs(), parametersArray);
 
 			Pair<Statement, Statement> body = visitBlock_with_inner_attrs(ctx.block_with_inner_attrs());
-			currentCfg.getEntrypoints().add(body.getLeft());
+			currentCfg.getEntrypoints().add(storeBorrowedParameters(body.getLeft(), parametersArray));
+			addEarlyReturns(currentCfg);
 
 			return currentCfg;
 		} else {
@@ -682,7 +747,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Type returnType = RustUnitType.getInstance();
 		if (ctx.rtype() != null)
-			returnType = new RustTypeVisitor(filePath, unit, program).visitRtype(ctx.rtype());
+			returnType = new RustTypeVisitor(module, unit).visitRtype(ctx.rtype());
 
 		if (returnType.isInMemoryType())
 			returnType = new ReferenceType(returnType);
@@ -751,7 +816,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	@Override
 	public Type visitParam_ty(Param_tyContext ctx) {
 		// TODO skipping second production
-		return new RustTypeVisitor(filePath, unit, program).visitTy_sum(ctx.ty_sum());
+		return new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
 	}
 
 	@Override
@@ -783,15 +848,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public RustParameter visitSelf_param(Self_paramContext ctx) {
-		Type type;
-		if (unit instanceof RustTraitUnit)
-			type = RustTraitType.get(unit.getName());
-		else if (unit instanceof CompilationUnit) // struct case
-			type = RustStructType.get(unit.getName());
-		else if (unit instanceof RustEnumUnit)
-			type = RustEnumType.get(unit.getName());
-		else
-			type = Untyped.INSTANCE;
+		Type type = new RustTypeVisitor(module, unit).selfType();
 
 		boolean mutability = false;
 		if (ctx.getChild(0).getText().equals("&")) {
@@ -826,7 +883,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Parameter visitTrait_method_param(Trait_method_paramContext ctx) {
-		Type type = new RustTypeVisitor(filePath, unit, program).visitTy_sum(ctx.ty_sum());
+		Type type = new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
 		String name = visitRestricted_pat(ctx.restricted_pat());
 
 		return new Parameter(locationOf(ctx, filePath), name, type);
@@ -1024,23 +1081,59 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	@Override
 	public Expression visitPath(PathContext ctx) {
 		if (ctx.path_parent() != null) {
-			Expression parent = visitPath_parent(ctx.path_parent());
 			Expression child = visitPath_segment_no_super(ctx.path_segment_no_super());
 
 			if (child instanceof RustVariableRef) {
 				Global global = new Global(locationOf(ctx, filePath), program, child.toString(), true);
-				Unit unit = program.getUnit(parent.toString());
-
-				if (unit == null)
-					throw new IllegalAccessError("Unable to find unit: " + parent.toString());
-
-				return new AccessGlobal(currentCfg, locationOf(ctx, filePath), unit, global);
+				return new AccessGlobal(currentCfg, locationOf(ctx, filePath), container(ctx.path_parent()), global);
 			}
 
 			throw new UnsupportedOperationException(ctx.getText());
 		}
 
 		return visitPath_segment_no_super(ctx.path_segment_no_super());
+	}
+
+	/**
+	 * Yields the unit denoted by the given path, resolved in the module of the
+	 * code: a module, a struct, an enum or a trait (e.g., the container of
+	 * {@code geometry::double} or {@code Point::new}).
+	 */
+	private Unit container(Path_parentContext ctx) {
+		List<String> segments = segments(ctx);
+		String name = segments == null ? null : module.resolveUnit(segments);
+		if (name == null && (segments == null || !List.of("crate", "self", "super").contains(segments.get(0))))
+			// e.g., Self, that is, the unit of an impl block
+			name = visitPath_parent(ctx).toString();
+
+		Unit container = name == null ? null : program.getUnit(name);
+		if (container == null)
+			throw new IllegalAccessError("Unable to find unit: " + ctx.getText());
+		return container;
+	}
+
+	/**
+	 * Yields the segments of a path to a module or a type, or {@code null} if
+	 * the path is not made of names (e.g., {@code <T as Trait>}).
+	 */
+	private static List<String> segments(Path_parentContext ctx) {
+		List<String> segments = new ArrayList<>();
+		if (ctx.path_parent() != null) {
+			segments = segments(ctx.path_parent());
+			if (segments == null)
+				return null;
+		} else if (ctx.getChild(0).getText().equals("::"))
+			// a path from the crate root (in Rust 2015)
+			segments.add("crate");
+
+		if (ctx.path_segment() != null) {
+			Path_segment_no_superContext segment = ctx.path_segment().path_segment_no_super();
+			segments.add(segment == null ? "super" : segment.simple_path_segment().getText());
+		} else if (ctx.getChild(0).getText().equals("self") || ctx.getChild(0).getText().equals("crate"))
+			segments.add(ctx.getChild(0).getText());
+		else
+			return null;
+		return segments;
 	}
 
 	@Override
@@ -1087,8 +1180,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Expression visitSimple_path_segment(Simple_path_segmentContext ctx) {
-		if (ctx.getChild(0).getText().equals("Self"))
-			return new RustVariableRef(currentCfg, locationOf(ctx, filePath), "Self", false);
+		if (ctx.getChild(0).getText().equals("Self")) {
+			// in an impl block, Self is the struct or enum (e.g., Self::new()
+			// or Self { .. }), while in a trait it is any type implementing
+			// it
+			String self = unit instanceof RustTraitUnit ? "Self" : unit.getName();
+			return new RustVariableRef(currentCfg, locationOf(ctx, filePath), self, false);
+		}
 
 		return new RustVariableRef(currentCfg, locationOf(ctx, filePath), ctx.ident().getText(), false);
 	}
@@ -1191,7 +1289,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Type visitTy(TyContext ctx) {
-		return new RustTypeVisitor(filePath, unit, program).visitTy(ctx);
+		return new RustTypeVisitor(module, unit).visitTy(ctx);
 	}
 
 	@Override
@@ -1343,6 +1441,17 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	/**
+	 * Yields the full name of the struct, enum or trait denoted by the given
+	 * path in the module of the code, or the last segment of the path if it
+	 * denotes no type of the crate (e.g., a type of the crate root used in a
+	 * module).
+	 */
+	private String typeName(List<String> segments) {
+		String name = module.resolveType(segments);
+		return name != null ? name : segments.get(segments.size() - 1);
+	}
+
+	/**
 	 * Yields the pattern starting with a path: a variant of an enum (e.g.,
 	 * {@code Color::Red}, {@code Color::RGB(r, g, b)} or {@code Message::Move {
 	 * x, y }}), a struct (e.g., {@code Point { x, y }}) or a macro.
@@ -1379,7 +1488,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			}
 		}
 
-		String enumName = segments.length > 1 ? segments[segments.length - 2] : null;
+		String enumName = segments.length > 1 ? typeName(Arrays.asList(segments).subList(0, segments.length - 1))
+				: null;
 		if (enumName != null && RustEnumType.has(enumName)) {
 			RustEnumType enumType = RustEnumType.get(enumName);
 			if (!hasVariant(enumType, delimiter, name, fields, patterns.size(), rest))
@@ -1387,8 +1497,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return new RustEnumVariantPattern(location, enumType, name, fields, patterns);
 		}
 
-		if (fields != null && segments.length == 1 && RustStructType.has(name))
-			return new RustStructPattern(location, RustStructType.get(name), fields, patterns);
+		String structName = segments.length == 1 ? typeName(List.of(name))
+				: module.resolveType(Arrays.asList(segments));
+		if (fields != null && structName != null && RustStructType.has(structName))
+			return new RustStructPattern(location, RustStructType.get(structName), fields, patterns);
 
 		// TODO e.g., Some(x), or a tuple struct
 		return new RustUnknownPattern(location, ctx.getText(), patterns);
@@ -2187,7 +2299,12 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (ctx.prim_expr_no_struct() == null) {
 			// TODO skipping expr_inner_attrs? part
 			Expression path = visitPath(ctx.path());
-			RustStructType structType = RustStructType.lookup(path.toString(), unit);
+			String name = path instanceof AccessGlobal ? path.toString() : typeName(List.of(path.toString()));
+			// an unknown name is, e.g., a struct variant of an enum (whose
+			// literals are not supported yet)
+			RustStructType structType = RustStructType.has(name) ? RustStructType.get(name)
+					: RustStructType.lookup(name, (CompilationUnit) (unit instanceof CompilationUnit ? unit
+							: module.getRoot().getUnit()));
 
 			if (ctx.fields() != null) {
 				List<Pair<String, Expression>> fields = visitFields(ctx.fields());
@@ -2510,6 +2627,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					: null);
 			String targetName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getTarget().getName()
 					: head.toString());
+			if (!(head instanceof AccessGlobal)) {
+				// a function declared in the module, or imported by a use
+				// declaration
+				Pair<String, String> function = module.resolveFunction(targetName);
+				if (function != null) {
+					receiverName = function.getLeft();
+					targetName = function.getRight();
+				}
+			}
 
 			UnresolvedCall functionCall = new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC,
 					receiverName, targetName, RustFrontend.EVALUATION_ORDER,
@@ -2520,12 +2646,64 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		}
 	}
 
+	/**
+	 * Yields the {@code ?} operator applied to the given operand (e.g.,
+	 * {@code half(v)?}), recording it to add its early return once the code
+	 * member is built.
+	 */
+	private Expression tryOperator(Post_expr_tailContext ctx, Expression operand) {
+		RustTryExpression expr = new RustTryExpression(currentCfg, locationOf(ctx, filePath), operand);
+		tries.add(expr);
+		return expr;
+	}
+
+	/**
+	 * Adds the early returns of the {@code ?} operators of the given cfg (see
+	 * {@link RustTryExpression}), as jlisa does for {@code try} and
+	 * {@code catch}: each statement containing one is protected by a catch
+	 * block returning the residual (at the first {@code ?} of the statement),
+	 * reached through an error edge. A return containing one has already been
+	 * split by {@link RustCFG}, so that the residual is caught before returning
+	 * (e.g., {@code return Some(half(v)? + 1)}).
+	 * 
+	 * @param cfg the cfg
+	 */
+	private void addEarlyReturns(CFG cfg) {
+		Map<Statement, CodeLocation> statements = new LinkedHashMap<>();
+		for (RustTryExpression expr : tries)
+			if (cfg.containsNode(expr.getRootStatement()))
+				statements.putIfAbsent(expr.getRootStatement(), expr.getLocation());
+		tries.clear();
+
+		Type type = RustTryExpression.getResidualType();
+		for (Map.Entry<Statement, CodeLocation> entry : statements.entrySet()) {
+			Statement statement = entry.getKey();
+			CodeLocation location = entry.getValue();
+			String name = "RUSTLISA_TRY_" + residuals++;
+			VariableRef residual = new VariableRef(cfg, location, name, type);
+			Return ret = new Return(cfg, location, new VariableRef(cfg, location, name, type));
+			cfg.addNode(ret);
+
+			ProtectedBlock body = new ProtectedBlock(statement, statement, new ArrayList<>(List.of(statement)));
+			CatchBlock catchBlock = new CatchBlock(residual,
+					new ProtectedBlock(ret, ret, new ArrayList<>(List.of(ret))),
+					type);
+			cfg.addEdge(new ErrorEdge(statement, ret, residual, body, type));
+			cfg.getDescriptor()
+					.addProtectionBlock(
+							new ProtectionBlock(body, new ArrayList<>(List.of(catchBlock)), null, null, null));
+		}
+	}
+
 	@Override
 	public Expression visitPost_expr(Post_exprContext ctx) {
 		if (ctx.prim_expr() != null)
 			return visitPrim_expr(ctx.prim_expr());
 
 		Expression head = visitPost_expr(ctx.post_expr());
+
+		if (ctx.post_expr_tail().getChild(0).getText().equals("?"))
+			return tryOperator(ctx.post_expr_tail(), head);
 
 		RustAccessResolverKeeper tail = visitPost_expr_tail(ctx.post_expr_tail());
 
@@ -2537,9 +2715,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	public RustAccessResolverKeeper visitPost_expr_tail(Post_expr_tailContext ctx) {
 		switch (ctx.getChild(0).getText()) {
 		case "?":
-			// TODO should return the correct error handling operator on the
-			// correct type
-			return null;
+			// see tryOperator
+			throw new IllegalStateException("The ? operator is not an access: " + ctx.getText());
 		case "[":
 			return new RustArrayAccessKeeper(visitExpr(ctx.expr()));
 		case ".":
@@ -2613,7 +2790,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return visitPre_expr(ctx.pre_expr());
 
 		Expression left = visitCast_expr(ctx.cast_expr());
-		Type type = new RustTypeVisitor(filePath, unit, program).visitTy_sum(ctx.ty_sum());
+		Type type = new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
 
 		return new RustCastExpression(currentCfg, locationOf(ctx, filePath), type, left);
 	}
@@ -2743,39 +2920,24 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Expression visitRange_expr(Range_exprContext ctx) {
-		if (ctx.children.size() == 1) { // First production
+		CodeLocation location = locationOf(ctx, filePath);
+		boolean range = ctx.getChildCount() > 1 || ctx.getChild(0).getText().equals("..");
+		if (!range) // no range (e.g., x)
 			return visitOr_expr(ctx.or_expr(0));
-		} else if (ctx.children.size() == 3) { // Second full production
-			Expression left = visitOr_expr(ctx.or_expr().get(0));
-			Expression right = visitOr_expr(ctx.or_expr().get(1));
 
-			return new RustRangeExpression(currentCfg, locationOf(ctx, filePath), left, right);
-
-		} else { // Second (case with two members) and third production
-			if (ctx.getChild(0).getText().equals("..")) { // Third production
-				if (ctx.or_expr() != null) {
-					// TODO The following here is to parse "..end" which is a
-					// RangeTo type,
-					// that does not have a Iterator implementation, but it is
-					// used as slicing index.
-					// https://doc.rust-lang.org/std/ops/struct.RangeTo.html
-					// We should figure that out later
-					return null;
-				}
-
-				// TODO The following here is to parse ".." which is a RangeFull
-				// type,
-				// that does not have a Iterator implementation, but it is used
-				// as slicing index.
-				// https://doc.rust-lang.org/std/ops/struct.RangeFull.html
-				// We should figure that out later
-				return null;
-
-			} else { // Second (case with two members) production
-				Expression left = visitOr_expr(ctx.or_expr().get(0));
-				return new RustRangeFromExpression(currentCfg, locationOf(ctx, filePath), left);
-			}
-		}
+		// TODO the ranges with no start (e.g., ..x and ..) are not iterators,
+		// they are only used as slicing indexes (e.g., &arr[..x])
+		boolean hasStart = !ctx.getChild(0).getText().equals("..");
+		int bounds = ctx.or_expr().size();
+		if (hasStart && bounds == 2) // x..y
+			return new RustRangeExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)),
+					visitOr_expr(ctx.or_expr(1)));
+		else if (hasStart) // x..
+			return new RustRangeFromExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)));
+		else if (bounds == 1) // ..y
+			return new RustRangeToExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)));
+		else // ..
+			return new RustRangeFullExpression(currentCfg, location);
 	}
 
 	@Override
@@ -2830,6 +2992,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		Expression head = visitPost_expr_no_struct(ctx.post_expr_no_struct());
 
+		if (ctx.post_expr_tail().getChild(0).getText().equals("?"))
+			return tryOperator(ctx.post_expr_tail(), head);
+
 		RustAccessResolverKeeper tail = visitPost_expr_tail(ctx.post_expr_tail());
 
 		return postExprTailParser(ctx, head, tail);
@@ -2874,7 +3039,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return visitPre_expr_no_struct(ctx.pre_expr_no_struct());
 
 		Expression left = visitCast_expr_no_struct(ctx.cast_expr_no_struct());
-		Type type = new RustTypeVisitor(filePath, unit, program).visitTy_sum(ctx.ty_sum());
+		Type type = new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
 
 		return new RustCastExpression(currentCfg, locationOf(ctx, filePath), type, left);
 	}
@@ -3026,41 +3191,24 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Expression visitRange_expr_no_struct(Range_expr_no_structContext ctx) {
-		if (ctx.children.size() == 1) { // First production
+		CodeLocation location = locationOf(ctx, filePath);
+		boolean range = ctx.getChildCount() > 1 || ctx.getChild(0).getText().equals("..");
+		if (!range) // no range (e.g., x)
 			return visitOr_expr_no_struct(ctx.or_expr_no_struct(0));
 
-		} else if (ctx.children.size() == 3) { // Second full production
-			Expression left = visitOr_expr_no_struct(ctx.or_expr_no_struct().get(0));
-			Expression right = visitOr_expr_no_struct(ctx.or_expr_no_struct().get(1));
-
-			return new RustRangeExpression(currentCfg, locationOf(ctx, filePath), left, right);
-
-		} else { // Second (case with two members) and third production
-
-			if (ctx.getChild(0).getText().equals("..")) { // Third production
-				if (ctx.or_expr_no_struct() != null) {
-					// TODO The following here is to parse "..end" which is a
-					// RangeTo type,
-					// that does not have a Iterator implementation, but it is
-					// used as slicing index.
-					// https://doc.rust-lang.org/std/ops/struct.RangeTo.html
-					// We should figure that out later
-					return null;
-				}
-
-				// TODO The following here is to parse ".." which is a RangeFull
-				// type,
-				// that does not have a Iterator implementation, but it is used
-				// as slicing index.
-				// https://doc.rust-lang.org/std/ops/struct.RangeFull.html
-				// We should figure that out later
-				return null;
-
-			} else { // Second (case with two members) production
-				Expression left = visitOr_expr_no_struct(ctx.or_expr_no_struct().get(0));
-				return new RustRangeFromExpression(currentCfg, locationOf(ctx, filePath), left);
-			}
-		}
+		// TODO the ranges with no start (e.g., ..x and ..) are not iterators,
+		// they are only used as slicing indexes (e.g., &arr[..x])
+		boolean hasStart = !ctx.getChild(0).getText().equals("..");
+		int bounds = ctx.or_expr_no_struct().size();
+		if (hasStart && bounds == 2) // x..y
+			return new RustRangeExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)),
+					visitOr_expr_no_struct(ctx.or_expr_no_struct(1)));
+		else if (hasStart) // x..
+			return new RustRangeFromExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)));
+		else if (bounds == 1) // ..y
+			return new RustRangeToExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)));
+		else // ..
+			return new RustRangeFullExpression(currentCfg, location);
 	}
 
 	@Override

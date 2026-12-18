@@ -1,6 +1,8 @@
 package it.unipr.cfg.expression.binary.numeric;
 
 import it.unipr.cfg.RustTyper;
+import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
+import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -53,14 +55,21 @@ public class RustSubExpression extends BinaryExpression {
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
-			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this))
-				if (leftType.canBeAssignedTo(rightType) && rightType.canBeAssignedTo(leftType))
+			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this)) {
+				// an integer (or float) literal takes the type of the other
+				// operand, as for + and *
+				Type correctType = leftType;
+				if (rightType.isNumericType()
+						&& ((leftType instanceof RustUnconstrainedInt) || (leftType instanceof RustUnconstrainedFloat)))
+					correctType = rightType;
+				if (leftType.canBeAssignedTo(correctType) && rightType.canBeAssignedTo(correctType))
 					result = result
 							.lub(analysis
 									.smallStepSemantics(state,
-											new it.unive.lisa.symbolic.value.BinaryExpression(leftType,
+											new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
 													left, right, NumericNonOverflowingSub.INSTANCE, getLocation()),
 											this));
+			}
 
 		return result;
 	}

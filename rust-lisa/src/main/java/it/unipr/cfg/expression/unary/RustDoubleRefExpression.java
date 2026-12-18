@@ -24,6 +24,8 @@ import it.unive.lisa.type.Untyped;
  */
 public class RustDoubleRefExpression extends UnaryExpression {
 
+	private final boolean mutable;
+
 	/**
 	 * Builds the unary double ref expression.
 	 * 
@@ -36,6 +38,7 @@ public class RustDoubleRefExpression extends UnaryExpression {
 			Expression expr, boolean mutable) {
 		super(cfg, location, "&&", new RustReferenceType(new RustReferenceType(Untyped.INSTANCE, mutable), false),
 				expr);
+		this.mutable = mutable;
 	}
 
 	@Override
@@ -46,8 +49,14 @@ public class RustDoubleRefExpression extends UnaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
-
-		return analysis.smallStepSemantics(state, expr, this);
+		// &&x is &(&x): the inner reference is stored in a temporary location
+		// (built at the location of the operand, as the outer reference
+		// might need its own one), which the outer reference points to
+		AnalysisState<A> inner = RustRefExpression.reference(analysis, state, expr, mutable, getSubExpression());
+		AnalysisState<A> result = state.bottomExecution();
+		for (SymbolicExpression reference : inner.getExecutionExpressions())
+			result = result.lub(RustRefExpression.reference(analysis, inner, reference, false, this));
+		return result;
 	}
 
 	@Override

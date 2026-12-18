@@ -1,7 +1,7 @@
 package it.unipr.cfg.expression.literal;
 
-import it.unipr.cfg.expression.literal.enums.RustEnumStructLiteral;
 import it.unipr.cfg.type.composite.RustStructType;
+import it.unipr.cfg.type.composite.enums.RustEnumType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -28,7 +28,6 @@ import it.unive.lisa.type.Type;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -40,8 +39,7 @@ import java.util.stream.Collectors;
 public class RustStructLiteral extends NaryExpression {
 
 	/**
-	 * Computes the semantic of the StructLiteral, wheter it is a
-	 * {@link RustStructLiteral} or a {@link RustEnumStructLiteral}.
+	 * Computes the semantics of a struct literal.
 	 * 
 	 * @param location        the codelocation where this semantics is going to
 	 *                            be calculated
@@ -77,11 +75,13 @@ public class RustStructLiteral extends NaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
+		// a struct variant of an enum (e.g., WebEvent::Click) is named after
+		// the variant, while a struct of a module (e.g., geometry::Point) after
+		// its path
 		String structName = type.toString();
-		if (type.toString().contains("::")) {
-			String[] names = type.toString().split(Pattern.quote("::"), -1);
-			structName = names[names.length - 1];
-		}
+		int last = structName.lastIndexOf("::");
+		if (last >= 0 && RustEnumType.has(structName.substring(0, last)))
+			structName = structName.substring(last + 2);
 
 		Collection<Global> globals = RustStructType.get(structName).getUnit().getInstanceGlobals(true);
 

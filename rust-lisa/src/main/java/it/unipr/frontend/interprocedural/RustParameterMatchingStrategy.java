@@ -1,6 +1,8 @@
 package it.unipr.frontend.interprocedural;
 
+import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustReferenceType;
+import it.unipr.cfg.type.composite.RustSliceType;
 import it.unive.lisa.program.cfg.Parameter;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.call.Call;
@@ -30,6 +32,19 @@ public class RustParameterMatchingStrategy extends FixedOrderMatchingStrategy {
 
 	@Override
 	public boolean matches(Call call, int pos, Parameter formal, Expression actual, Set<Type> types) {
+		if (formal.getStaticType() instanceof RustSliceType) {
+			// a reference to an array is coerced to a slice (e.g., &[i32; 3]
+			// to &[i32])
+			Type element = ((RustSliceType) formal.getStaticType()).getInnerType();
+			for (Type type : types) {
+				Type t = type;
+				while (t instanceof ReferenceType)
+					t = t.asReferenceType().getInnerType();
+				if (t instanceof RustArrayType && ((RustArrayType) t).getInnerType().canBeAssignedTo(element))
+					return true;
+			}
+		}
+
 		Set<Type> runtimeTypesUnwrapped = types.stream().map(rt -> {
 			Type t = rt;
 			while (t instanceof ReferenceType && !(t instanceof RustReferenceType))
