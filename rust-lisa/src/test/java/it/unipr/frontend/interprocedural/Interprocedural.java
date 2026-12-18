@@ -156,4 +156,10 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"tail-expressions.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testStructUpdate() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/struct-update", "struct-update.rs");
+		perform(conf);
+	}
 }

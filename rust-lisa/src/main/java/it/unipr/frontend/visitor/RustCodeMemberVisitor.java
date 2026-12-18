@@ -2533,7 +2533,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			String name = path instanceof AccessGlobal ? path.toString() : typeName(List.of(path.toString()));
 			// an unknown name is, e.g., a struct variant of an enum (whose
 			// literals are not supported yet)
-			RustStructType structType = RustStructType.has(name) ? RustStructType.get(name)
+			boolean known = RustStructType.has(name);
+			RustStructType structType = known ? RustStructType.get(name)
 					: RustStructType.lookup(name, (CompilationUnit) (unit instanceof CompilationUnit ? unit
 							: module.getRoot().getUnit()));
 
@@ -2546,6 +2547,20 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					fieldNames.add(field.getLeft());
 					fieldValues.add(field.getRight());
 				}
+
+				// the fields that are not given are copied from the base of
+				// the update (e.g., S { x: 5, ..p } is S { x: 5, y: p.y }),
+				// evaluated once for each of them
+				Struct_update_baseContext base = ctx.fields().struct_update_base();
+				if (base != null && known)
+					for (Global field : structType.getUnit().getInstanceGlobals(false))
+						if (!fieldNames.contains(field.getName())) {
+							CodeLocation location = locationOf(base, filePath);
+							fieldNames.add(field.getName());
+							fieldValues.add(new RustAccessMemberExpression(currentCfg, location,
+									visitStruct_update_base(base),
+									new RustVariableRef(currentCfg, location, field.getName(), false)));
+						}
 
 				return new RustStructLiteral(currentCfg, locationOf(ctx, filePath), structType,
 						fieldNames.toArray(new String[] {}), fieldValues.toArray(new Expression[] {}));
@@ -2721,7 +2736,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public List<Pair<String, Expression>> visitFields(FieldsContext ctx) {
-		// TODO Skipping the first production and struct_update_base
+		// the base of an update is handled by the struct literal
 		List<Pair<String, Expression>> fields = new ArrayList<>();
 		for (FieldContext fctx : ctx.field())
 			fields.add(visitField(fctx));
@@ -2730,9 +2745,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	}
 
 	@Override
-	public Object visitStruct_update_base(Struct_update_baseContext ctx) {
-		// TODO Auto-generated method stub
-		return null;
+	public Expression visitStruct_update_base(Struct_update_baseContext ctx) {
+		return visitExpr(ctx.expr());
 	}
 
 	@Override

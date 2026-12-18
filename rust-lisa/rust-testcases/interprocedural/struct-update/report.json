@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_interprocedural_struct-update_struct-update.rs.main().graph.json", "P__rust-testcases_interprocedural_struct-update_struct-update.rs.make(i32_v)_-1958074647.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "2",
+    "duration" : "5ms",
+    "end" : "2026-12-18T14:19:16.189+01:00",
+    "expressions" : "90",
+    "files" : "2",
+    "globals" : "3",
+    "members" : "2",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-18T14:19:16.184+01:00",
+    "statements" : "17",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/struct-update"
+  }
+}
