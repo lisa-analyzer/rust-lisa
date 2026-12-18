@@ -10,7 +10,6 @@ import it.unipr.cfg.type.composite.RustStructType;
 import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.composite.RustTupleType;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
-import it.unipr.cfg.type.composite.enums.RustEnumVariant;
 import it.unipr.cfg.type.numeric.floating.RustF32Type;
 import it.unipr.cfg.type.numeric.floating.RustF64Type;
 import it.unipr.cfg.type.numeric.integer.signed.RustI128Type;
@@ -37,6 +36,7 @@ import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
 import it.unipr.rust.antlr.RustParser.Any_identContext;
 import it.unipr.rust.antlr.RustParser.Enum_declContext;
+import it.unipr.rust.antlr.RustParser.Enum_variantContext;
 import it.unipr.rust.antlr.RustParser.ExprContext;
 import it.unipr.rust.antlr.RustParser.Extern_modContext;
 import it.unipr.rust.antlr.RustParser.Foreign_itemContext;
@@ -577,11 +577,10 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		String name = ctx.ident().getText();
 		RustEnumUnit enumUnit = RustEnumType.get(module.qualify(name)).getUnit();
 
-		List<RustEnumVariant> enumVariants = new RustTypeVisitor(module, module.getUnit())
-				.visitEnum_variant_list(ctx.enum_variant_list());
-
-		for (RustEnumVariant variant : enumVariants)
-			enumUnit.addVariant(variant);
+		if (ctx.enum_variant_list() != null)
+			for (Enum_variantContext variant : ctx.enum_variant_list().enum_variant())
+				enumUnit.addVariant(variant.enum_variant_main().ident().getText(),
+						new RustTypeVisitor(module, module.getUnit()).visitEnum_variant(variant));
 
 		return null;
 	}

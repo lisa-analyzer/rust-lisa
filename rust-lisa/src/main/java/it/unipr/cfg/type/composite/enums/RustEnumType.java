@@ -2,6 +2,7 @@ package it.unipr.cfg.type.composite.enums;
 
 import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.type.primitive.RustType;
+import it.unive.lisa.type.InMemoryType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.UnitType;
@@ -19,7 +20,7 @@ import java.util.Set;
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustEnumType implements RustType, UnitType {
+public class RustEnumType implements RustType, UnitType, InMemoryType {
 
 	/**
 	 * Collection of all enums.

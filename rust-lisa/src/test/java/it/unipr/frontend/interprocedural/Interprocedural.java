@@ -175,4 +175,10 @@ public class Interprocedural extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/statics", "statics.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testEnums() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/enums", "enums.rs");
+		perform(conf);
+	}
 }

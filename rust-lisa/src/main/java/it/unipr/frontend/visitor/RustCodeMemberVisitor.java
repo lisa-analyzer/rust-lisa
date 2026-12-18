@@ -40,6 +40,7 @@ import it.unipr.cfg.expression.comparison.RustOrExpression;
 import it.unipr.cfg.expression.literal.RustArrayLiteral;
 import it.unipr.cfg.expression.literal.RustBoolean;
 import it.unipr.cfg.expression.literal.RustChar;
+import it.unipr.cfg.expression.literal.RustEnumLiteral;
 import it.unipr.cfg.expression.literal.RustFloat;
 import it.unipr.cfg.expression.literal.RustInteger;
 import it.unipr.cfg.expression.literal.RustString;
@@ -70,6 +71,7 @@ import it.unipr.cfg.pattern.RustWildcardPattern;
 import it.unipr.cfg.program.cfg.RustCFG;
 import it.unipr.cfg.program.cfg.RustCodeMememberDescriptor;
 import it.unipr.cfg.program.cfg.RustParameter;
+import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.program.unit.RustTraitUnit;
 import it.unipr.cfg.statement.assignment.RustAssignment;
 import it.unipr.cfg.statement.assignment.RustLetAssignment;
@@ -1179,7 +1181,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 			if (child instanceof RustVariableRef) {
 				Global global = new Global(locationOf(ctx, filePath), program, child.toString(), true);
-				return new AccessGlobal(currentCfg, locationOf(ctx, filePath), container(ctx.path_parent()), global);
+				AccessGlobal access = new AccessGlobal(currentCfg, locationOf(ctx, filePath),
+						container(ctx.path_parent()), global);
+				RustEnumType enumType = enumOf(access);
+				if (enumType != null
+						&& enumType.getUnit().getVariant(child.toString()) instanceof RustEnumSimpleVariant)
+					// a variant with no values (e.g., Color::Red)
+					return new RustEnumLiteral(currentCfg, locationOf(ctx, filePath), enumType, child.toString(),
+							null);
+				return access;
 			}
 
 			throw new UnsupportedOperationException(ctx.getText());
@@ -1229,6 +1239,25 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (container == null)
 			throw new IllegalAccessError("Unable to find unit: " + ctx.getText());
 		return container;
+	}
+
+	/**
+	 * Yields the enum of which the given access denotes a variant (e.g.,
+	 * {@code Color::Red}, or {@code Shape::Rect} in {@code Shape::Rect(2, 3)}).
+	 * 
+	 * @param path the access
+	 * 
+	 * @return the enum, or {@code null} if {@code path} does not denote a
+	 *             variant
+	 */
+	private static RustEnumType enumOf(Expression path) {
+		if (!(path instanceof AccessGlobal) || !(((AccessGlobal) path).getContainer() instanceof RustEnumUnit))
+			return null;
+		AccessGlobal access = (AccessGlobal) path;
+		RustEnumUnit unit = (RustEnumUnit) access.getContainer();
+		if (unit.getVariant(access.getTarget().getName()) == null || !RustEnumType.has(unit.getName()))
+			return null;
+		return RustEnumType.get(unit.getName());
 	}
 
 	/**
@@ -1664,21 +1693,16 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 */
 	private static boolean hasVariant(RustEnumType enumType, String delimiter, String name, List<String> fields,
 			int elements, boolean rest) {
-		// TODO the variants of tuples and structs do not record their names
-		for (RustEnumVariant variant : enumType.getUnit().getVariants())
-			if (delimiter.equals("(") && variant instanceof RustTupleType) {
-				int size = ((RustTupleType) variant).getTypes().size();
-				if (rest ? elements <= size : elements == size)
-					return true;
-			} else if (delimiter.equals("{") && variant instanceof RustStructType) {
-				Set<String> names = ((RustStructType) variant).getUnit().getInstanceGlobals(false).stream()
-						.map(Global::getName).collect(Collectors.toSet());
-				if (names.containsAll(fields) && (rest || names.size() == fields.size()))
-					return true;
-			} else if (delimiter.isEmpty() && variant instanceof RustEnumSimpleVariant
-					&& ((RustEnumSimpleVariant) variant).getName().equals(name))
-				return true;
-		return false;
+		RustEnumVariant variant = enumType.getUnit().getVariant(name);
+		if (delimiter.equals("(") && variant instanceof RustTupleType) {
+			int size = ((RustTupleType) variant).getTypes().size();
+			return rest ? elements <= size : elements == size;
+		} else if (delimiter.equals("{") && variant instanceof RustStructType) {
+			Set<String> names = ((RustStructType) variant).getUnit().getInstanceGlobals(false).stream()
+					.map(Global::getName).collect(Collectors.toSet());
+			return names.containsAll(fields) && (rest || names.size() == fields.size());
+		}
+		return delimiter.isEmpty() && variant instanceof RustEnumSimpleVariant;
 	}
 
 	@Override
@@ -2615,6 +2639,20 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (ctx.prim_expr_no_struct() == null) {
 			// TODO skipping expr_inner_attrs? part
 			Expression path = visitPath(ctx.path());
+			RustEnumType enumType = enumOf(path);
+			if (enumType != null && ctx.fields() != null) {
+				// a variant with fields (e.g., Shape::Named { w: 2, h: 3 })
+				List<String> names = new ArrayList<>();
+				List<Expression> values = new ArrayList<>();
+				for (Pair<String, Expression> field : visitFields(ctx.fields())) {
+					names.add(field.getLeft());
+					values.add(field.getRight());
+				}
+				return new RustEnumLiteral(currentCfg, locationOf(ctx, filePath), enumType,
+						((AccessGlobal) path).getTarget().getName(), names.toArray(new String[0]),
+						values.toArray(new Expression[0]));
+			}
+
 			String name = path instanceof AccessGlobal ? path.toString() : typeName(List.of(path.toString()));
 			// an unknown name is, e.g., a struct variant of an enum (whose
 			// literals are not supported yet)
@@ -2965,6 +3003,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return new RustAccessMemberExpression(currentCfg, locationOf(ctx, filePath), head, right.getExpr());
 		} else {
 			RustFunctionCallKeeper right = (RustFunctionCallKeeper) tail;
+
+			RustEnumType enumType = enumOf(head);
+			if (enumType != null) {
+				// a variant with elements (e.g., Shape::Rect(2, 3))
+				String variant = ((AccessGlobal) head).getTarget().getName();
+				return new RustEnumLiteral(currentCfg, locationOf(ctx, filePath), enumType, variant, null,
+						right.getParameters().toArray(new Expression[0]));
+			}
 
 			String receiverName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getContainer().getName()
 					: null);

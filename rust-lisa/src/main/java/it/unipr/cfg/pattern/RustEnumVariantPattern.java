@@ -1,5 +1,9 @@
 package it.unipr.cfg.pattern;
 
+import it.unipr.cfg.expression.literal.RustEnumLiteral;
+import it.unipr.cfg.type.composite.enums.RustEnumType;
+import it.unipr.cfg.type.numeric.integer.signed.RustIsizeType;
+import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -8,6 +12,10 @@ import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.heap.HeapDereference;
+import it.unive.lisa.symbolic.value.BinaryExpression;
+import it.unive.lisa.symbolic.value.Constant;
+import it.unive.lisa.symbolic.value.operator.binary.ComparisonEq;
 import it.unive.lisa.type.Type;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -55,10 +63,26 @@ public class RustEnumVariantPattern extends RustPattern {
 			Analysis<A, D> analysis,
 			ProgramPoint pp)
 			throws SemanticException {
-		// TODO the values of enums do not record their variant, nor the
-		// values of their fields: whether the value matches is unknown, and
-		// the variables of the pattern are bound to unknown values
-		return matchUnknown(state, patterns, analysis, pp);
+		int index = enumType instanceof RustEnumType ? ((RustEnumType) enumType).getUnit().getVariantIndex(variant)
+				: -1;
+		if (index < 0)
+			return matchUnknown(state, patterns, analysis, pp);
+
+		// the value matches if it is of the variant (see RustEnumLiteral), and
+		// its elements or fields match the patterns
+		CodeLocation location = pp.getLocation();
+		HeapDereference memory = new HeapDereference(enumType, value, location);
+		SymbolicExpression ofVariant = new BinaryExpression(RustBooleanType.getInstance(),
+				RustEnumLiteral.variant(memory, location),
+				new Constant(RustIsizeType.getInstance(), index, location), ComparisonEq.INSTANCE, location);
+		AnalysisState<A> matched = matchAll(state,
+				i -> RustEnumLiteral.child(memory, fields != null ? fields.get(i) : i + "", fields != null, location),
+				patterns, analysis, pp);
+
+		AnalysisState<A> result = state.bottomExecution();
+		for (SymbolicExpression condition : matched.getExecutionExpressions())
+			result = result.lub(analysis.smallStepSemantics(matched, and(ofVariant, condition, location), pp));
+		return result;
 	}
 
 	@Override
