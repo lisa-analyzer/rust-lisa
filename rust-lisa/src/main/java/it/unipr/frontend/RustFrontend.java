@@ -35,7 +35,7 @@ import it.unipr.frontend.visitor.RustTypeVisitor;
 import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
-import it.unipr.rust.antlr.RustParser.CrateContext;
+import it.unipr.rust.antlr.RustParser.Any_identContext;
 import it.unipr.rust.antlr.RustParser.Enum_declContext;
 import it.unipr.rust.antlr.RustParser.Extern_modContext;
 import it.unipr.rust.antlr.RustParser.Foreign_itemContext;
@@ -45,19 +45,27 @@ import it.unipr.rust.antlr.RustParser.Pub_itemContext;
 import it.unipr.rust.antlr.RustParser.Struct_declContext;
 import it.unipr.rust.antlr.RustParser.Trait_declContext;
 import it.unipr.rust.antlr.RustParser.Trait_itemContext;
+import it.unipr.rust.antlr.RustParser.Use_itemContext;
+import it.unipr.rust.antlr.RustParser.Use_item_listContext;
+import it.unipr.rust.antlr.RustParser.Use_pathContext;
+import it.unipr.rust.antlr.RustParser.Use_suffixContext;
 import it.unive.lisa.program.AbstractClassUnit;
 import it.unive.lisa.program.ClassUnit;
 import it.unive.lisa.program.CompilationUnit;
 import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
 import it.unive.lisa.program.SourceCodeLocation;
+import it.unive.lisa.program.Unit;
+import it.unive.lisa.program.cfg.AbstractCodeMember;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.CodeMember;
 import it.unive.lisa.program.cfg.statement.evaluation.EvaluationOrder;
 import it.unive.lisa.program.cfg.statement.evaluation.LeftToRightEvaluation;
 import it.unive.lisa.type.Type;
+import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -65,7 +73,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.tree.ParseTree;
 import org.apache.commons.lang3.tuple.Pair;
 
 /**
@@ -93,9 +100,9 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	private final Program program;
 
 	/**
-	 * Reference to the current unit
+	 * The module whose items are being visited
 	 */
-	private CompilationUnit currentUnit;
+	private RustModule module;
 
 	private RustFrontend(String filePath) {
 		this.filePath = filePath;
@@ -155,22 +162,138 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	 * @throws IOException if anything goes wrong during reading the file
 	 */
 	private Program toLiSAProgram() throws IOException {
+		ClassUnit mainUnit = new ClassUnit(new SourceCodeLocation(filePath, 0, 0), program, filePath, false);
+		program.addUnit(mainUnit);
+		RustModule root = new RustModule(mainUnit, filePath, new File(filePath).getParent(), parse(filePath));
 
-		InputStream is = new FileInputStream(filePath);
-		RustLexer lexer = new RustLexer(CharStreams.fromStream(is, StandardCharsets.UTF_8));
-		RustParser parser = new RustParser(new CommonTokenStream(lexer));
+		// the modules and the items they declare are known before visiting
+		// the items, so that an item can refer to one declared after it
+		// (e.g., a trait method returning a struct, or a call to a function
+		// of a module declared later)
+		declare(root);
+		visitModule(root);
 
-		ParseTree tree = parser.crate();
-		visitCrate((CrateContext) tree);
+		registerTypes();
 		return program;
 	}
 
-	@Override
-	public Object visitCrate(CrateContext ctx) {
-		ClassUnit mainUnit = new ClassUnit(new SourceCodeLocation(filePath, 0, 0), program, filePath, false);
-		currentUnit = mainUnit;
-		program.addUnit(mainUnit);
-		return visitMod_body(ctx.mod_body());
+	private static Mod_bodyContext parse(String file) throws IOException {
+		try (InputStream is = new FileInputStream(file)) {
+			RustLexer lexer = new RustLexer(CharStreams.fromStream(is, StandardCharsets.UTF_8));
+			RustParser parser = new RustParser(new CommonTokenStream(lexer));
+			return parser.crate().mod_body();
+		}
+	}
+
+	/**
+	 * Declares the items of the given module, and of the modules declared in
+	 * it: the modules, creating their units and parsing their files; the
+	 * structs, enums and traits, creating their units; the functions; and the
+	 * {@code use} declarations. The fields, variants and code of the items are
+	 * added when visiting them.
+	 * 
+	 * @param module the module
+	 * 
+	 * @throws IOException if the file of a module cannot be read
+	 */
+	private void declare(RustModule module) throws IOException {
+		String file = module.getFilePath();
+		for (ItemContext i : module.getBody().item()) {
+			Pub_itemContext ctx = i.pub_item();
+			if (ctx == null)
+				continue;
+
+			if (ctx.struct_decl() != null) {
+				String name = module.declareType(ctx.struct_decl().ident().getText());
+				RustStructType.lookup(name, new ClassUnit(locationOf(ctx.struct_decl(), file), program, name, true));
+			} else if (ctx.enum_decl() != null) {
+				String name = module.declareType(ctx.enum_decl().ident().getText());
+				RustEnumType.lookup(name, new RustEnumUnit(locationOf(ctx.enum_decl(), file), program, name, true));
+			} else if (ctx.trait_decl() != null) {
+				Trait_declContext trait = ctx.trait_decl();
+				String name = module.declareType(trait.ident().getText());
+				RustTraitType.lookup(name, new RustTraitUnit(locationOf(trait, file), program, name,
+						trait.getChild(0).getText().equals("unsafe")));
+			} else if (ctx.fn_decl() != null)
+				module.declareFunction(ctx.fn_decl().fn_head().ident().getText());
+			else if (ctx.use_decl() != null)
+				declareUse(module, ctx.use_decl().use_path());
+			else if (ctx.mod_decl() != null)
+				declare(module.declareModule(ctx.mod_decl().ident().getText(), locationOf(ctx.mod_decl(), file),
+						file, ctx.mod_decl().mod_body()));
+			else if (ctx.mod_decl_short() != null) {
+				String name = ctx.mod_decl_short().ident().getText();
+				String moduleFile = moduleFile(module, name);
+				declare(module.declareModule(name, locationOf(ctx.mod_decl_short(), file), moduleFile,
+						parse(moduleFile)));
+			}
+		}
+	}
+
+	/**
+	 * Yields the file of the module declared by {@code mod name;} in the given
+	 * module: {@code name.rs}, or else {@code name/mod.rs}, in the directory of
+	 * the modules of the given one.
+	 */
+	private static String moduleFile(RustModule module, String name) throws IOException {
+		File file = new File(module.getDirectory(), name + ".rs");
+		if (!file.exists())
+			file = new File(new File(module.getDirectory(), name), "mod.rs");
+		if (!file.exists())
+			throw new FileNotFoundException("Unable to find the file of module " + module.qualify(name)
+					+ ": neither " + name + ".rs nor " + name + "/mod.rs exist in "
+					+ (module.getDirectory() == null ? "the current directory" : module.getDirectory()));
+		return file.getPath();
+	}
+
+	/**
+	 * Records the imports of a {@code use} declaration in the given module,
+	 * e.g., {@code use geometry::Point;}, {@code use geometry::{Point, double
+	 * as twice};} or {@code use geometry::*;}.
+	 */
+	private static void declareUse(RustModule module, Use_pathContext ctx) {
+		List<String> prefix = new ArrayList<>();
+		if (ctx.getChild(0).getText().equals("::"))
+			// a path from the crate root (in Rust 2015)
+			prefix.add("crate");
+		for (Any_identContext segment : ctx.any_ident())
+			prefix.add(segment.getText());
+
+		Use_suffixContext suffix = ctx.use_suffix();
+		if (ctx.use_item_list() != null)
+			declareUses(module, prefix, ctx.use_item_list());
+		else if (suffix == null)
+			module.addImport(prefix.get(prefix.size() - 1), prefix);
+		else if (suffix.rename() != null)
+			module.addImport(suffix.rename().ident().getText(), prefix);
+		else if (suffix.getChild(1).getText().equals("*"))
+			module.addGlob(prefix);
+		else if (suffix.use_item_list() != null)
+			declareUses(module, prefix, suffix.use_item_list());
+	}
+
+	private static void declareUses(RustModule module, List<String> prefix, Use_item_listContext ctx) {
+		for (Use_itemContext item : ctx.use_item()) {
+			List<String> target = new ArrayList<>(prefix);
+			// use geometry::{self} imports geometry
+			if (!item.any_ident().getText().equals("self"))
+				target.add(item.any_ident().getText());
+			if (!target.isEmpty())
+				module.addImport(item.rename() != null ? item.rename().ident().getText()
+						: target.get(target.size() - 1), target);
+		}
+	}
+
+	/**
+	 * Visits the items of the given module.
+	 * 
+	 * @param visited the module
+	 */
+	private void visitModule(RustModule visited) {
+		RustModule outer = module;
+		module = visited;
+		visitMod_body(visited.getBody());
+		module = outer;
 	}
 
 	@Override
@@ -181,12 +304,11 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		// calls to those functions know their return type
 		for (ItemContext i : ctx.item())
 			if (i.extern_mod() != null)
-				visitExtern_mod(i.extern_mod(), locationOf(i, filePath));
+				visitExtern_mod(i.extern_mod(), locationOf(i, module.getFilePath()));
 
 		for (ItemContext i : ctx.item())
 			visitItem(i);
 
-		registerTypes();
 		return null;
 	}
 
@@ -195,9 +317,13 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		// behind external crates
 		AbstractClassUnit externUnit = new AbstractClassUnit(location, program, "extern", false);
 		for (Foreign_itemContext fi : ctx.foreign_item())
-			new RustCodeMemberVisitor(filePath, program, externUnit).visitForeign_item(fi);
+			new RustCodeMemberVisitor(module, externUnit).visitForeign_item(fi);
 
-		currentUnit.addAncestor(externUnit);
+		// the unit of a module holds no ancestors: the extern functions of a
+		// module are attached to the crate root
+		Unit unit = module.getUnit();
+		((CompilationUnit) (unit instanceof CompilationUnit ? unit : module.getRoot().getUnit()))
+				.addAncestor(externUnit);
 	}
 
 	@Override
@@ -213,7 +339,8 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			if (ctx.pub_item().struct_decl() != null) {
 				String pragma = ctx.getText().split("]")[0];
 				if (pragma.contains("Copy")) {
-					RustStructType structType = RustStructType.get(ctx.pub_item().struct_decl().ident().getText());
+					RustStructType structType = RustStructType
+							.get(module.qualify(ctx.pub_item().struct_decl().ident().getText()));
 					structType.setCopiable(true);
 				}
 			}
@@ -221,7 +348,8 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			if (ctx.pub_item().enum_decl() != null) {
 				String pragma = ctx.pub_item().getText().split("]")[0];
 				if (pragma.contains("Copy")) {
-					RustEnumType enumType = RustEnumType.get(ctx.pub_item().enum_decl().ident().getText());
+					RustEnumType enumType = RustEnumType
+							.get(module.qualify(ctx.pub_item().enum_decl().ident().getText()));
 					enumType.setCopiable(true);
 				}
 			}
@@ -234,34 +362,39 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			program.addUnit(((RustEnumType) t).getUnit());
 
 		if (ctx.impl_block() != null) {
-			String[] structAndTraitName = ctx.impl_block().impl_what().getText().split("for");
-			String structName;
-			if (structAndTraitName.length == 1)
-				structName = structAndTraitName[0];
-			else
-				structName = structAndTraitName[1];
-
-			RustStructType struct = RustStructType.get(structName);
-			Pair<Type, Type> structAndTrait = new RustTypeVisitor(filePath, struct.getUnit(), program)
+			// the implemented type, and the implemented trait (if any)
+			Pair<Type, Type> implemented = new RustTypeVisitor(module, module.getUnit())
 					.visitImpl_what(ctx.impl_block().impl_what());
 
-			CompilationUnit structUnit = struct.getUnit();
-			if (structAndTrait.getRight() != null) {
-				RustTraitType trait = RustTraitType.get(structAndTrait.getRight().toString());
-				structUnit.addAncestor(trait.getUnit());
-			}
+			CompilationUnit implUnit;
+			if (implemented != null && implemented.getLeft() instanceof RustStructType)
+				implUnit = ((RustStructType) implemented.getLeft()).getUnit();
+			else if (implemented != null && implemented.getLeft() instanceof RustEnumType)
+				implUnit = ((RustEnumType) implemented.getLeft()).getUnit();
+			else
+				throw new UnsupportedOperationException(
+						"Impl blocks are supported only for structs and enums: "
+								+ ctx.impl_block().impl_what().getText());
 
-			List<CFG> implCfg = new RustCodeMemberVisitor(filePath, program, structUnit)
+			if (implemented.getRight() != null)
+				implUnit.addAncestor(((RustTraitType) implemented.getRight()).getUnit());
+
+			List<CFG> implCfg = new RustCodeMemberVisitor(module, implUnit)
 					.visitImpl_block(ctx.impl_block());
 
 			for (CFG cfg : implCfg)
-				structUnit.addInstanceCodeMember(cfg);
+				// methods (with self) are called on values (e.g., p.sum()),
+				// associated functions on the type (e.g., Point::new())
+				if (cfg.getDescriptor().isInstance())
+					implUnit.addInstanceCodeMember(cfg);
+				else
+					implUnit.addCodeMember(cfg);
 		}
 
 		if (ctx.item_macro_use() != null)
 			// Both macro definitions and calls are here
 			// TODO parsing only calls for now
-			new RustCodeMemberVisitor(filePath, program, currentUnit).visitItem_macro_use(ctx.item_macro_use());
+			new RustCodeMemberVisitor(module, module.getUnit()).visitItem_macro_use(ctx.item_macro_use());
 
 		return null;
 	}
@@ -278,8 +411,14 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			visitTrait_decl(ctx.trait_decl());
 
 		if (ctx.fn_decl() != null)
-			currentUnit.addCodeMember(new RustCodeMemberVisitor(filePath, program, currentUnit)
+			module.getUnit().addCodeMember(new RustCodeMemberVisitor(module, module.getUnit())
 					.visitFn_decl(ctx.fn_decl()));
+
+		if (ctx.mod_decl() != null)
+			visitModule(module.getModule(ctx.mod_decl().ident().getText()));
+
+		if (ctx.mod_decl_short() != null)
+			visitModule(module.getModule(ctx.mod_decl_short().ident().getText()));
 
 		return null;
 	}
@@ -288,11 +427,9 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	public Void visitStruct_decl(Struct_declContext ctx) {
 		// TODO skipping ty_params? production
 		String name = ctx.ident().getText();
-		ClassUnit structUnit = new ClassUnit(locationOf(ctx, filePath), program, name, true);
+		CompilationUnit structUnit = RustStructType.get(module.qualify(name)).getUnit();
 
-		RustStructType.lookup(name, structUnit);
-
-		List<Global> fields = new RustTypeVisitor(filePath, currentUnit, program).visitStruct_tail(ctx.struct_tail());
+		List<Global> fields = new RustTypeVisitor(module, module.getUnit()).visitStruct_tail(ctx.struct_tail());
 
 		for (Global f : fields)
 			structUnit.addInstanceGlobal(f);
@@ -304,15 +441,13 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	public Void visitEnum_decl(Enum_declContext ctx) {
 		// TODO skipping ty_params? and where_clause?
 		String name = ctx.ident().getText();
-		RustEnumUnit enumUnit = new RustEnumUnit(locationOf(ctx, filePath), program, name, true);
+		RustEnumUnit enumUnit = RustEnumType.get(module.qualify(name)).getUnit();
 
-		List<RustEnumVariant> enumVariants = new RustTypeVisitor(filePath, currentUnit, program)
+		List<RustEnumVariant> enumVariants = new RustTypeVisitor(module, module.getUnit())
 				.visitEnum_variant_list(ctx.enum_variant_list());
 
 		for (RustEnumVariant variant : enumVariants)
 			enumUnit.addVariant(variant);
-
-		RustEnumType.lookup(name, enumUnit);
 
 		return null;
 	}
@@ -321,14 +456,11 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	public Void visitTrait_decl(Trait_declContext ctx) {
 		// TODO skipping auto?, ty_params?, colon_bound? and where_clause?
 		String name = ctx.ident().getText();
-		RustTraitUnit traitUnit = new RustTraitUnit(locationOf(ctx, filePath), program, name,
-				ctx.getChild(0).getText().equals("unsafe"));
-
-		RustTraitType.lookup(name, traitUnit);
+		RustTraitUnit traitUnit = RustTraitType.get(module.qualify(name)).getUnit();
 
 		List<CodeMember> fnDefinitions = new ArrayList<>();
 		for (Trait_itemContext traitItemCtx : ctx.trait_item()) {
-			RustCodeMemberVisitor visitor = new RustCodeMemberVisitor(filePath, program, traitUnit);
+			RustCodeMemberVisitor visitor = new RustCodeMemberVisitor(module, traitUnit);
 			Global constant = visitor.visitTrait_const(traitItemCtx);
 			if (constant != null)
 				traitUnit.addGlobal(constant);
@@ -340,7 +472,14 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		}
 
 		for (CodeMember definition : fnDefinitions)
-			traitUnit.addInstanceCodeMember(definition);
+			if (definition.getDescriptor().isInstance())
+				traitUnit.addInstanceCodeMember(definition);
+			else if (!(definition instanceof AbstractCodeMember))
+				traitUnit.addCodeMember(definition);
+		// an associated function with no body (e.g., fn new() -> Self;) is
+		// not added, since LiSA has no abstract non-instance code members: it
+		// is only called on the types implementing the trait (e.g.,
+		// Point::new()), where it is defined
 
 		return null;
 	}

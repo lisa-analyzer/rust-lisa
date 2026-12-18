@@ -84,9 +84,16 @@ public class RustLetAssignment extends BinaryExpression {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
 		AnalysisState<A> assigned = analysis.assign(state, left, right, this);
-		if (left instanceof AllocationSite && getLeft() instanceof RustVariableRef)
-			assigned = rootCell(analysis, assigned, (AllocationSite) left, ((RustVariableRef) getLeft()).getName(),
-					getLocation(), this);
+		if (left instanceof AllocationSite && getLeft() instanceof RustVariableRef) {
+			String name = ((RustVariableRef) getLeft()).getName();
+			if (right instanceof Variable && ((Variable) right).getName().equals(name))
+				// a parameter stored in its own cell (see
+				// RustCodeMemberVisitor): it is not moved, and from now on it
+				// points to the cell instead of holding the value
+				return rootCell(analysis, assigned.forgetIdentifier((Variable) right, this), (AllocationSite) left,
+						name, getLocation(), this);
+			assigned = rootCell(analysis, assigned, (AllocationSite) left, name, getLocation(), this);
+		}
 
 		return checkOwnership(state, assigned, right, analysis);
 	}

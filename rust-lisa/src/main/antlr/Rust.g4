@@ -446,6 +446,7 @@ path
 
 path_parent
    : 'self'
+   | 'crate'
    | '<' ty_sum as_trait? '>'
    | path_segment
    | '::' path_segment
@@ -506,6 +507,7 @@ ty_path_tail
 
 ty_path_parent
    : 'self'
+   | 'crate'
    | '<' ty_sum as_trait? '>'
    | ty_path_segment
    | '::' ty_path_segment
@@ -1120,6 +1122,7 @@ any_ident
    | 'self'
    | 'static'
    | 'super'
+   | 'crate'
    ;
    // `$` is recognized as a token, so it may be present in token trees,
    

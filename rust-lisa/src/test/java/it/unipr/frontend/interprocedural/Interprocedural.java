@@ -84,4 +84,48 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"field-references.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testAssociatedFunctions() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/associated-functions",
+				"associated-functions.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testSlices() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/slices", "slices.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testImplBlocks() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/impl-blocks", "impl-blocks.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testParameterReferences() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/parameter-references",
+				"parameter-references.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testModules() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/modules", "modules.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testModuleFiles() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/module-files", "module-files.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testTryOperator() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/try-operator", "try-operator.rs");
+		perform(conf);
+	}
 }

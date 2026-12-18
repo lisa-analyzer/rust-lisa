@@ -26,6 +26,13 @@ public class RustReferences extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testReferencesTemporaries() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/references-temporaries",
+				"references-temporaries.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testRawPointers() {
 		TestConfiguration conf = TestHelpers.analysis("analysis/raw-pointers", "raw-pointers.rs");
 		perform(conf);

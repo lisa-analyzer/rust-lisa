@@ -52,6 +52,11 @@ public class RustRangeFromExpression extends UnaryExpression {
 	}
 
 	@Override
+	public String toString() {
+		return getSubExpression() + "..";
+	}
+
+	@Override
 	protected int compareSameClassAndParams(Statement o) {
 		return 0; // no extra fields to compare
 	}

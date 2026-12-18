@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_interprocedural_modules_modules.rs.main().graph.json", "geometry.Point__geometry.Point.new(i32_x,_i32_y)_-620537693.graph.json", "geometry.Point__geometry.Point.new(i32_x,_i32_y)_920123802.graph.json", "geometry.Point__geometry.inner.origin()_920132575.graph.json", "i32_Square.area(&Square_self)_920116362.graph.json", "i32_geometry.Point.sum(&geometry.Point_self)_920115184.graph.json", "i32_geometry.double(i32_v)_920115959.graph.json", "i32_geometry.double(i32_v)_920126406.graph.json", "i32_geometry.double(i32_v)_920133319.graph.json", "i32_geometry.helper(i32_v)_-620529571.graph.json", "i32_geometry.helper(i32_v)_-620639683.graph.json", "i32_geometry.helper(i32_v)_-620743874.graph.json", "i32_geometry.helper(i32_v)_-621067731.graph.json", "i32_geometry.helper(i32_v)_-621086145.graph.json", "i32_geometry.inner.triple(i32_v)_920116889.graph.json", "i32_geometry.inner.triple(i32_v)_920133195.graph.json", "i32_geometry.inner.up(i32_v)_920129506.graph.json", "i32_rust-testcases_interprocedural_modules_modules.rs.helper(i32_v)_920116827.graph.json", "i32_rust-testcases_interprocedural_modules_modules.rs.helper(i32_v)_920122717.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "10",
+    "duration" : "11ms",
+    "end" : "2026-12-17T23:47:34.176+01:00",
+    "expressions" : "87",
+    "files" : "19",
+    "globals" : "3",
+    "members" : "10",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-17T23:47:34.165+01:00",
+    "statements" : "26",
+    "units" : "5",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/modules"
+  }
+}

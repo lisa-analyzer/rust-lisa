@@ -11,7 +11,7 @@ import it.unive.lisa.program.cfg.statement.literal.Literal;
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustUnitLiteral extends Literal<Void> {
+public class RustUnitLiteral extends Literal<String> {
 
 	/**
 	 * Build the unit literal.
@@ -20,7 +20,9 @@ public class RustUnitLiteral extends Literal<Void> {
 	 * @param location the location where this literal is defined
 	 */
 	public RustUnitLiteral(CFG cfg, CodeLocation location) {
-		super(cfg, location, null, RustUnitType.getInstance());
+		// the value is not null, since the constant of the literal is printed
+		// in the results
+		super(cfg, location, "()", RustUnitType.getInstance());
 	}
 
 }

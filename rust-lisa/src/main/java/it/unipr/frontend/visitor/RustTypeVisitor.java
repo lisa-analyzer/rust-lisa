@@ -2,6 +2,8 @@ package it.unipr.frontend.visitor;
 
 import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 
+import it.unipr.cfg.program.unit.RustEnumUnit;
+import it.unipr.cfg.program.unit.RustTraitUnit;
 import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustForeignType;
 import it.unipr.cfg.type.composite.RustReferenceType;
@@ -33,6 +35,7 @@ import it.unipr.cfg.type.primitive.RustStrType;
 import it.unipr.cfg.type.primitive.RustType;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.frontend.RustFrontendUtilities;
+import it.unipr.frontend.RustModule;
 import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustParser.Enum_field_declContext;
 import it.unipr.rust.antlr.RustParser.Enum_field_decl_listContext;
@@ -52,14 +55,15 @@ import it.unipr.rust.antlr.RustParser.Struct_tailContext;
 import it.unipr.rust.antlr.RustParser.TyContext;
 import it.unipr.rust.antlr.RustParser.Ty_pathContext;
 import it.unipr.rust.antlr.RustParser.Ty_path_mainContext;
+import it.unipr.rust.antlr.RustParser.Ty_path_parentContext;
 import it.unipr.rust.antlr.RustParser.Ty_path_segment_no_superContext;
 import it.unipr.rust.antlr.RustParser.Ty_path_tailContext;
 import it.unipr.rust.antlr.RustParser.Ty_sumContext;
 import it.unipr.rust.antlr.RustParser.Ty_sum_listContext;
 import it.unive.lisa.program.ClassUnit;
-import it.unive.lisa.program.CompilationUnit;
 import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
+import it.unive.lisa.program.Unit;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import java.util.ArrayList;
@@ -75,21 +79,24 @@ import org.apache.commons.lang3.tuple.Pair;
  */
 public class RustTypeVisitor extends RustBaseVisitor<Object> {
 
+	private final RustModule module;
 	private final String filePath;
-	private final CompilationUnit unit;
+	private final Unit unit;
 	private final Program program;
 
 	/**
 	 * Constructs a {@link RustTypeVisitor} instance.
 	 * 
-	 * @param filePath the filePath String of reference
-	 * @param unit     the compilation unit of reference
-	 * @param program  the program to be used for the visitor
+	 * @param module the module where the types are written, resolving their
+	 *                   names
+	 * @param unit   the unit of reference (e.g., the struct of an impl block,
+	 *                   for {@code Self})
 	 */
-	public RustTypeVisitor(String filePath, CompilationUnit unit, Program program) {
-		this.filePath = filePath;
+	public RustTypeVisitor(RustModule module, Unit unit) {
+		this.module = module;
+		this.filePath = module.getFilePath();
 		this.unit = unit;
-		this.program = program;
+		this.program = module.getProgram();
 	}
 
 	@Override
@@ -181,32 +188,106 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 	}
 
 	@Override
-	public RustType visitTy_path(Ty_pathContext ctx) {
+	public Type visitTy_path(Ty_pathContext ctx) {
 		// TODO: we skip for the moment for_lifetime?
 		return visitTy_path_main(ctx.ty_path_main());
 	}
 
 	@Override
-	public RustType visitTy_path_main(Ty_path_mainContext ctx) {
+	public Type visitTy_path_main(Ty_path_mainContext ctx) {
+		Ty_path_segment_no_superContext tail = ctx.ty_path_tail().ty_path_segment_no_super();
+		if (ctx.getChildCount() > 1 && tail != null && tail.ident() != null) {
+			// a type of a module, e.g., geometry::Point
+			List<String> segments = ctx.ty_path_parent() == null ? new ArrayList<>(List.of("crate"))
+					: segments(ctx.ty_path_parent());
+			if (segments != null) {
+				segments.add(tail.ident().getText());
+				String name = module.resolveType(segments);
+				if (name != null)
+					return named(name);
+			}
+		}
+
 		// TODO: we are currently handling just the production ty_path_tail
 		return visitTy_path_tail(ctx.ty_path_tail());
 	}
 
+	/**
+	 * Yields the segments of a path to a module or a type, or {@code null} if
+	 * the path is not made of names (e.g., {@code <T as Trait>}).
+	 */
+	private static List<String> segments(Ty_path_parentContext ctx) {
+		List<String> segments = new ArrayList<>();
+		if (ctx.ty_path_parent() != null) {
+			segments = segments(ctx.ty_path_parent());
+			if (segments == null)
+				return null;
+		} else if (ctx.getChild(0).getText().equals("::"))
+			// a path from the crate root (in Rust 2015)
+			segments.add("crate");
+
+		if (ctx.ty_path_segment() != null) {
+			Ty_path_segment_no_superContext segment = ctx.ty_path_segment().ty_path_segment_no_super();
+			segments.add(segment == null ? "super" : segment.ident() == null ? "Self" : segment.ident().getText());
+		} else if (ctx.getChild(0).getText().equals("self") || ctx.getChild(0).getText().equals("crate"))
+			segments.add(ctx.getChild(0).getText());
+		else
+			return null;
+		return segments;
+	}
+
+	/**
+	 * Yields the struct, trait, enum or foreign type with the given (full)
+	 * name.
+	 */
+	private static RustType named(String name) {
+		if (RustStructType.has(name))
+			return RustStructType.get(name);
+		else if (RustTraitType.has(name))
+			return RustTraitType.get(name);
+		else if (RustEnumType.has(name))
+			return RustEnumType.get(name);
+		else if (RustForeignType.has(name))
+			return RustForeignType.get(name);
+		throw new IllegalAccessError("Unable to find \"" + name + "\" type");
+	}
+
 	@Override
-	public RustType visitTy_path_tail(Ty_path_tailContext ctx) {
+	public Type visitTy_path_tail(Ty_path_tailContext ctx) {
 		// TODO: we are currently handling just the production
 		// ty_path_segment_no_super
 		return visitTy_path_segment_no_super(ctx.ty_path_segment_no_super());
 	}
 
 	@Override
-	public RustType visitTy_path_segment_no_super(Ty_path_segment_no_superContext ctx) {
+	public Type visitTy_path_segment_no_super(Ty_path_segment_no_superContext ctx) {
 		// TODO skipping ty_args?
-		return ctx.ident() == null ? null : visitIdent(ctx.ident());
+		return ctx.ident() == null ? selfType() : visitIdent(ctx.ident());
+	}
+
+	/**
+	 * Yields the type denoted by {@code Self}, that is, the type of the unit
+	 * where it occurs: the struct or enum of an {@code impl} block, or the
+	 * trait (standing for any type implementing it).
+	 *
+	 * @return the type denoted by {@code Self}
+	 *
+	 * @throws IllegalAccessError if {@code Self} occurs outside of an
+	 *                                {@code impl} block or a trait
+	 */
+	public RustType selfType() {
+		String name = unit.getName();
+		if (unit instanceof RustTraitUnit)
+			return RustTraitType.get(name);
+		else if (unit instanceof RustEnumUnit)
+			return RustEnumType.get(name);
+		else if (RustStructType.has(name))
+			return RustStructType.get(name);
+		throw new IllegalAccessError("Unable to find \"Self\" type");
 	}
 
 	@Override
-	public RustType visitIdent(IdentContext ctx) {
+	public Type visitIdent(IdentContext ctx) {
 		// TODO skipping "auto", "default" and "union"
 		switch (ctx.Ident().getText()) {
 		case "f32":
@@ -244,16 +325,14 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 		case "char":
 			return RustCharType.getInstance();
 		default:
-			if (RustStructType.has(ctx.Ident().getText())) {
-				return RustStructType.get(ctx.Ident().getText());
-			} else if (RustTraitType.has(ctx.Ident().getText())) {
-				return RustTraitType.get(ctx.Ident().getText());
-			} else if (RustEnumType.has(ctx.Ident().getText())) {
-				return RustEnumType.get(ctx.Ident().getText());
-			} else if (RustForeignType.has(ctx.Ident().getText())) {
-				return RustForeignType.get(ctx.Ident().getText());
-			} else
-				throw new IllegalAccessError("Unable to find \"" + ctx.Ident().getText() + "\" type");
+			// a type declared in (or imported by) the module, else a type of
+			// the crate root or a foreign one
+			String name = module.resolveType(List.of(ctx.Ident().getText()));
+			if (name == null && (ctx.Ident().getText().equals("Option") || ctx.Ident().getText().equals("Result")))
+				// TODO the types of the standard library that the ? operator
+				// applies to: their values are not modeled yet
+				return Untyped.INSTANCE;
+			return named(name != null ? name : ctx.Ident().getText());
 		}
 	}
 
@@ -329,7 +408,7 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 		if (ctx.ty_sum().size() == 2 && !ctx.children.get(0).getText().equals("!")) {
 			// impl that implements trait
 			Type struct = visitTy_sum(ctx.ty_sum(1));
-			Type trait = RustTraitType.get(ctx.ty_sum(0).getText());
+			Type trait = visitTy_sum(ctx.ty_sum(0));
 
 			return Pair.of(struct, trait);
 
