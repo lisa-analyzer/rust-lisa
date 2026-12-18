@@ -135,4 +135,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"trait-default-methods.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testMethodReceivers() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/method-receivers",
+				"method-receivers.rs");
+		perform(conf);
+	}
 }

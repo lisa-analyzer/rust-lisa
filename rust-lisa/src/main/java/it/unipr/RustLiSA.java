@@ -2,6 +2,7 @@ package it.unipr;
 
 import it.unipr.analysis.heap.RustPointBasedHeap;
 import it.unipr.frontend.RustFrontend;
+import it.unipr.frontend.interprocedural.RustCallGraph;
 import it.unive.lisa.AnalysisException;
 import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.LiSA;
@@ -32,14 +33,15 @@ public class RustLiSA {
 		Program program = RustFrontend.processFile(args[0]);
 
 		// field-sensitive point-based heap, intervals and inferred types,
-		// with the RTA call graph and the modular worst-case interprocedural
-		// analysis; calls to code that is not in the program return an
-		// unknown value
+		// with the RTA call graph of Rust and the modular worst-case
+		// interprocedural analysis; calls to code that is not in the program
+		// return an unknown value
 		DefaultConfiguration conf = new DefaultConfiguration();
 		conf.analysis = DefaultConfiguration.simpleDomain(
 				new RustPointBasedHeap(),
 				DefaultConfiguration.defaultValueDomain(),
 				DefaultConfiguration.defaultTypeDomain());
+		conf.callGraph = new RustCallGraph();
 		conf.openCallPolicy = ReturnTopPolicy.INSTANCE;
 		conf.outputs.add(new JSONReportDumper());
 		conf.outputs.add(new JSONResults<>());

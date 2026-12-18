@@ -17,11 +17,15 @@ import it.unive.lisa.program.cfg.statement.call.Call;
 import it.unive.lisa.program.cfg.statement.call.Call.CallType;
 import it.unive.lisa.program.language.parameterassignment.ParameterAssigningStrategy;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.heap.AccessChild;
+import it.unive.lisa.symbolic.heap.HeapDereference;
 import it.unive.lisa.symbolic.heap.HeapReference;
 import it.unive.lisa.symbolic.value.MemoryPointer;
 import it.unive.lisa.symbolic.value.OutOfScopeIdentifier;
 import it.unive.lisa.symbolic.value.Variable;
 import it.unive.lisa.type.ReferenceType;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.commons.lang3.tuple.Pair;
 
 /**
@@ -64,15 +68,20 @@ public class RustParameterAssigningStrategy implements ParameterAssigningStrateg
 			for (SymbolicExpression exp : actual) {
 				exp = unscopePointer(exp, call);
 				AnalysisState<A> referenceState;
-				if (formal.getStaticType() instanceof RustReferenceType && exp instanceof AllocationSite) {
+				List<AllocationSite> locations = formal.getStaticType() instanceof RustReferenceType
+						? locationsOf(analysis, callState, exp, call)
+						: List.of();
+				if (!locations.isEmpty()) {
 					// &self or &mut self on a receiver stored in memory (e.g.,
-					// the cell of a local variable): self points to it, while
-					// a heap reference would yield the pointer it contains
-					// (e.g., the one to a struct value, that LiSA copies when
-					// assigned)
-					MemoryPointer pointer = new MemoryPointer(formal.getStaticType(), (AllocationSite) exp,
-							call.getLocation());
-					referenceState = analysis.smallStepSemantics(callState, pointer, call);
+					// the cell of a local variable, or a field as in
+					// self.q.m()): self points to it, as for &x (see
+					// RustRefExpression), while a heap reference would yield
+					// the pointer it contains (e.g., the one to a struct
+					// value, that LiSA copies when assigned)
+					referenceState = callState.bottomExecution();
+					for (AllocationSite location : locations)
+						referenceState = referenceState.lub(analysis.smallStepSemantics(callState,
+								new MemoryPointer(formal.getStaticType(), location, call.getLocation()), call));
 				} else {
 					HeapReference ref = new HeapReference(new ReferenceType(formal.getStaticType()), exp,
 							call.getLocation());
@@ -121,6 +130,29 @@ public class RustParameterAssigningStrategy implements ParameterAssigningStrateg
 		// as LiSA's own strategies do, we remove expressions from the stack
 		result = result.withExecutionExpressions(new ExpressionSet());
 		return Pair.of(result, actuals);
+	}
+
+	/**
+	 * Yields the memory locations of a receiver: the memory cell of a local
+	 * variable (see {@link it.unipr.cfg.expression.RustVariableRef}), or the
+	 * locations of a field (e.g., {@code self.q}) or of a dereferenced pointer
+	 * (e.g., {@code *r}). The locations of any other receiver (e.g., a
+	 * parameter, that holds a pointer) are empty.
+	 */
+	private static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> List<AllocationSite> locationsOf(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			SymbolicExpression receiver,
+			ProgramPoint pp)
+			throws SemanticException {
+		List<AllocationSite> locations = new ArrayList<>();
+		if (receiver instanceof AllocationSite)
+			locations.add((AllocationSite) receiver);
+		else if (receiver instanceof AccessChild || receiver instanceof HeapDereference)
+			for (SymbolicExpression rewritten : analysis.rewrite(state, receiver, pp))
+				if (rewritten instanceof AllocationSite)
+					locations.add((AllocationSite) rewritten);
+		return locations;
 	}
 
 	/**

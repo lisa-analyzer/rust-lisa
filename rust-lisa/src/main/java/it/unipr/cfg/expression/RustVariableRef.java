@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression;
 
+import it.unipr.cfg.expression.binary.RustAccessMemberExpression;
 import it.unipr.cfg.program.cfg.RustCFG;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
@@ -120,11 +121,16 @@ public class RustVariableRef extends VariableRef {
 
 	/**
 	 * Yields whether the address of the referenced variable is taken in its
-	 * cfg, that is, whether the variable is stored in a memory cell.
+	 * cfg, that is, whether the variable is stored in a memory cell. The name
+	 * of a field (e.g., {@code q} in {@code p.q}) is not a variable, even if a
+	 * variable with the same name is borrowed.
 	 * 
 	 * @return {@code true} if the variable is stored in a memory cell
 	 */
 	public boolean isBorrowed() {
+		if (getParentStatement() instanceof RustAccessMemberExpression
+				&& ((RustAccessMemberExpression) getParentStatement()).getRight() == this)
+			return false;
 		return getCFG() instanceof RustCFG && ((RustCFG) getCFG()).isBorrowed(getName());
 	}
 

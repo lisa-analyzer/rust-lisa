@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_P.bump(&mutP_self)_-1304487864.graph.json", "()_P.bump(&mutP_self)_1206321929.graph.json", "()_P.bump(&mutP_self)_1724542130.graph.json", "()_P.bump(&mutP_self)_1724542161.graph.json", "()_P.bump(&mutP_self)_1724543091.graph.json", "()_P.bump(&mutP_self)_1724543122.graph.json", "()_P.bump2(&mutP_self)_1206089243.graph.json", "()_P.bump2(&mutP_self)_1206089274.graph.json", "()_P.bump4(&mutP_self)_-1304487058.graph.json", "()_Q.incy(&mutQ_self)_-1304485694.graph.json", "()_Q.incy(&mutQ_self)_1206343381.graph.json", "()_rust-testcases_interprocedural_method-receivers_method-receivers.rs.main().graph.json", "()_rust-testcases_interprocedural_method-receivers_method-receivers.rs.via_param(&mutP_p)_-1304479432.graph.json", "i32_P.get(&P_self)_-1304480021.graph.json", "i32_P.get(&P_self)_1206333616.graph.json", "i32_P.get(&P_self)_1206402064.graph.json", "i32_P.get(&P_self)_1206473891.graph.json", "i32_P.get(&P_self)_1206482664.graph.json", "i32_P.inner(&mutP_self)_-1304478905.graph.json", "i32_P.twice(&P_self)_-1304479122.graph.json", "i32_Q.gety(&Q_self)_1206343412.graph.json", "i32_Q.sides(&Q_self)_1206558924.graph.json", "i32_Shape.double_sides(&Shape_self)_-1304472054.graph.json", "i32_rust-testcases_interprocedural_method-receivers_method-receivers.rs.by_ref_ref(&&P_p)_-1304474224.graph.json", "i32_rust-testcases_interprocedural_method-receivers_method-receivers.rs.by_value(P_p)_-1304476828.graph.json", "i32_rust-testcases_interprocedural_method-receivers_method-receivers.rs.read_param(&P_p)_-1304474503.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "15",
+    "duration" : "22ms",
+    "end" : "2026-12-18T11:55:53.407+01:00",
+    "expressions" : "120",
+    "files" : "26",
+    "globals" : "3",
+    "members" : "16",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-18T11:55:53.385+01:00",
+    "statements" : "44",
+    "units" : "4",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/method-receivers"
+  }
+}

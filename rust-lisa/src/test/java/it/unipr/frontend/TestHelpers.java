@@ -1,6 +1,7 @@
 package it.unipr.frontend;
 
 import it.unipr.analysis.heap.RustPointBasedHeap;
+import it.unipr.frontend.interprocedural.RustCallGraph;
 import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.interprocedural.ReturnTopPolicy;
 import it.unive.lisa.interprocedural.context.ContextBasedAnalysis;
@@ -68,7 +69,7 @@ public class TestHelpers {
 		conf.testDir = testDir;
 		conf.programFile = programFile;
 		conf.outputs.add(new JSONResults<>());
-		conf.callGraph = DefaultConfiguration.defaultCallGraph();
+		conf.callGraph = new RustCallGraph();
 		conf.interproceduralAnalysis = DefaultConfiguration.defaultInterproceduralAnalysis();
 		conf.openCallPolicy = ReturnTopPolicy.INSTANCE;
 		conf.compareWithOptimization = false;
