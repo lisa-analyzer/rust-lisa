@@ -2,9 +2,9 @@ package it.unipr.frontend;
 
 import it.unipr.analysis.heap.RustPointBasedHeap;
 import it.unipr.frontend.interprocedural.RustCallGraph;
+import it.unipr.frontend.interprocedural.RustEntryStateContextBasedAnalysis;
 import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.interprocedural.ReturnTopPolicy;
-import it.unive.lisa.interprocedural.context.ContextBasedAnalysis;
 import it.unive.lisa.outputs.JSONInputs;
 import it.unive.lisa.outputs.JSONResults;
 import it.unive.lisa.util.testing.TestConfiguration;
@@ -51,7 +51,9 @@ public class TestHelpers {
 	/**
 	 * Configuration of the interprocedural tests: the domain of
 	 * {@link #analysis(String, String)}, with a fully context-sensitive
-	 * interprocedural analysis.
+	 * interprocedural analysis, that unrolls the recursive calls up to 200
+	 * frames and 1000 calls for each function (see
+	 * {@link RustEntryStateContextBasedAnalysis}).
 	 *
 	 * @param testDir     the folder of the test, under {@code rust-testcases}
 	 * @param programFile the Rust program to analyze, inside {@code testDir}
@@ -60,7 +62,7 @@ public class TestHelpers {
 	 */
 	public static TestConfiguration interprocedural(String testDir, String programFile) {
 		TestConfiguration conf = analysis(testDir, programFile);
-		conf.interproceduralAnalysis = new ContextBasedAnalysis<>(-1);
+		conf.interproceduralAnalysis = new RustEntryStateContextBasedAnalysis<>(200, 1000);
 		return conf;
 	}
 

@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_interprocedural_recursion_recursion.rs.countdown(&muti32_c,_i32_n)_-1653609063.graph.json", "()_rust-testcases_interprocedural_recursion_recursion.rs.countdown(&muti32_c,_i32_n)_-1831525745.graph.json", "()_rust-testcases_interprocedural_recursion_recursion.rs.countdown(&muti32_c,_i32_n)_-1933923377.graph.json", "()_rust-testcases_interprocedural_recursion_recursion.rs.countdown(&muti32_c,_i32_n)_1520717529.graph.json", "()_rust-testcases_interprocedural_recursion_recursion.rs.main().graph.json", "i32_Counter.times(&Counter_self,_i32_n)_-1699077414.graph.json", "i32_Counter.times(&Counter_self,_i32_n)_-1831527605.graph.json", "i32_Counter.times(&Counter_self,_i32_n)_-1935390421.graph.json", "i32_Counter.times(&Counter_self,_i32_n)_1520669882.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.even(i32_n)_-1831530612.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.even(i32_n)_-1938919802.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_-1807898450.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_-1831530426.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_-1831530674.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_-1831530736.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_-1938840690.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_-1938900272.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_1520557166.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fact(i32_n)_1520559088.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1831531604.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1838300429.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1838312922.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1939481460.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1939493953.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1939868743.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_-1939881236.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_1520525670.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.fib(i32_n)_1520538163.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.odd(i32_n)_-1808508251.graph.json", "i32_rust-testcases_interprocedural_recursion_recursion.rs.odd(i32_n)_1520556639.graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "7",
+    "duration" : "35ms",
+    "end" : "2026-12-19T11:22:47.900+01:00",
+    "expressions" : "90",
+    "files" : "30",
+    "globals" : "1",
+    "members" : "7",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-19T11:22:47.865+01:00",
+    "statements" : "31",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/interprocedural/recursion"
+  }
+}

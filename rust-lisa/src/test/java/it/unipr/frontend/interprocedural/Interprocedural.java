@@ -195,4 +195,10 @@ public class Interprocedural extends RustLiSATestExecutor {
 				"nested-functions.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testRecursion() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/recursion", "recursion.rs");
+		perform(conf);
+	}
 }
