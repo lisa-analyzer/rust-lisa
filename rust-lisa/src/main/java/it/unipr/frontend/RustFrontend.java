@@ -35,12 +35,15 @@ import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
 import it.unipr.rust.antlr.RustParser.Any_identContext;
+import it.unipr.rust.antlr.RustParser.Const_declContext;
 import it.unipr.rust.antlr.RustParser.Enum_declContext;
 import it.unipr.rust.antlr.RustParser.Enum_variantContext;
 import it.unipr.rust.antlr.RustParser.ExprContext;
 import it.unipr.rust.antlr.RustParser.Extern_modContext;
 import it.unipr.rust.antlr.RustParser.Foreign_itemContext;
 import it.unipr.rust.antlr.RustParser.IdentContext;
+import it.unipr.rust.antlr.RustParser.Impl_blockContext;
+import it.unipr.rust.antlr.RustParser.Impl_itemContext;
 import it.unipr.rust.antlr.RustParser.ItemContext;
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
 import it.unipr.rust.antlr.RustParser.Pub_itemContext;
@@ -79,7 +82,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -221,10 +226,18 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 
 			if (ctx.struct_decl() != null) {
 				String name = module.declareType(ctx.struct_decl().ident().getText());
-				RustStructType.lookup(name, new ClassUnit(locationOf(ctx.struct_decl(), file), program, name, true));
+				// the units of the types are known by the program before
+				// visiting
+				// the items, so that their associated items can be used before
+				// them (e.g., Square::SIDES)
+				program.addUnit(RustStructType
+						.lookup(name, new ClassUnit(locationOf(ctx.struct_decl(), file), program, name, true))
+						.getUnit());
 			} else if (ctx.enum_decl() != null) {
 				String name = module.declareType(ctx.enum_decl().ident().getText());
-				RustEnumType.lookup(name, new RustEnumUnit(locationOf(ctx.enum_decl(), file), program, name, true));
+				program.addUnit(RustEnumType
+						.lookup(name, new RustEnumUnit(locationOf(ctx.enum_decl(), file), program, name, true))
+						.getUnit());
 			} else if (ctx.trait_decl() != null) {
 				Trait_declContext trait = ctx.trait_decl();
 				String name = module.declareType(trait.ident().getText());
@@ -256,42 +269,106 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	 * constant, or a static that is not mutable, initialized by a literal
 	 * (e.g., {@code const MAX: i32 = 10;}) is read as its value, any other one
 	 * (e.g., a struct, or a mutable static) is set by the initializer of the
-	 * module (see {@link #initializer(RustModule)}).
+	 * module (see {@link #initializer(RustModule)}). The associated constants
+	 * of the impl blocks and of the traits are declared as well, as globals of
+	 * their types, with the traits implemented by the types, so that they can
+	 * be used before their impl blocks (e.g., {@code Square::SIDES}).
 	 * 
 	 * @param module the module
 	 */
 	private void declareGlobals(RustModule module) {
 		for (ItemContext i : module.getBody().item()) {
+			if (i.impl_block() != null) {
+				Pair<CompilationUnit, RustTraitType> implemented = implemented(module, i.impl_block());
+				if (implemented.getRight() != null)
+					implemented.getLeft().addAncestor(implemented.getRight().getUnit());
+				for (Impl_itemContext item : i.impl_block().impl_item())
+					if (item.impl_item_tail().const_decl() != null) {
+						Const_declContext constant = item.impl_item_tail().const_decl();
+						declareGlobal(module, implemented.getLeft(), constant, constant.ident(), constant.ty_sum(),
+								constant.expr(), false);
+					}
+				continue;
+			}
+
 			Pub_itemContext ctx = i.pub_item();
 			if (ctx == null)
 				continue;
 
 			if (ctx.const_decl() != null)
-				declareGlobal(module, ctx.const_decl(), ctx.const_decl().ident(), ctx.const_decl().ty_sum(),
-						ctx.const_decl().expr(), false);
+				module.declareGlobal(declareGlobal(module, module.getUnit(), ctx.const_decl(),
+						ctx.const_decl().ident(), ctx.const_decl().ty_sum(), ctx.const_decl().expr(), false));
 			else if (ctx.static_decl() != null)
-				declareGlobal(module, ctx.static_decl(), ctx.static_decl().ident(), ctx.static_decl().ty_sum(),
-						ctx.static_decl().expr(), ctx.static_decl().getChild(1).getText().equals("mut"));
-			else if (ctx.mod_decl() != null)
+				module.declareGlobal(declareGlobal(module, module.getUnit(), ctx.static_decl(),
+						ctx.static_decl().ident(), ctx.static_decl().ty_sum(), ctx.static_decl().expr(),
+						ctx.static_decl().getChild(1).getText().equals("mut")));
+			else if (ctx.trait_decl() != null) {
+				RustTraitUnit trait = RustTraitType.get(module.qualify(ctx.trait_decl().ident().getText())).getUnit();
+				for (Trait_itemContext item : ctx.trait_decl().trait_item())
+					// only the production of constants has a type
+					// ('const' ident ':' ty_sum const_default? ';')
+					if (item.ty_sum() != null)
+						declareGlobal(module, trait, item, item.ident(), item.ty_sum(),
+								item.const_default() == null ? null : item.const_default().expr(), false);
+			} else if (ctx.mod_decl() != null)
 				declareGlobals(module.getModule(ctx.mod_decl().ident().getText()));
 			else if (ctx.mod_decl_short() != null)
 				declareGlobals(module.getModule(ctx.mod_decl_short().ident().getText()));
 		}
 	}
 
-	private void declareGlobal(RustModule module, ParserRuleContext ctx, IdentContext name, Ty_sumContext ty,
-			ExprContext init, boolean mutable) {
-		Type type = new RustTypeVisitor(module, module.getUnit()).visitTy_sum(ty);
+	/**
+	 * Declares a constant or a static as a global of the given unit (see
+	 * {@link #declareGlobals(RustModule)}).
+	 * 
+	 * @param module  the module of the declaration
+	 * @param unit    the unit (the module, or the type or the trait of an
+	 *                    associated constant)
+	 * @param ctx     the declaration
+	 * @param name    the name
+	 * @param ty      the type
+	 * @param init    the initializer, or {@code null} for a constant of a trait
+	 *                    with no default value
+	 * @param mutable whether it is a mutable static
+	 * 
+	 * @return the global
+	 */
+	private static Global declareGlobal(RustModule module, Unit unit, ParserRuleContext ctx, IdentContext name,
+			Ty_sumContext ty, ExprContext init, boolean mutable) {
+		Type type = new RustTypeVisitor(module, unit).visitTy_sum(ty);
 		CodeLocation location = locationOf(ctx, module.getFilePath());
-		Object value = RustFrontendUtilities.constantValue(init);
+		Object value = init == null ? null : RustFrontendUtilities.constantValue(init);
 		Global global;
 		if (!mutable && !type.isInMemoryType() && (value instanceof Number || value instanceof Boolean))
-			global = new ConstantGlobal(location, module.getUnit(), name.getText(),
+			global = new ConstantGlobal(location, unit, name.getText(),
 					new Constant(type, value, locationOf(init, module.getFilePath())));
 		else
-			global = new Global(location, module.getUnit(), name.getText(), false, type);
-		module.getUnit().addGlobal(global);
-		module.declareGlobal(global);
+			global = new Global(location, unit, name.getText(), false, type);
+		unit.addGlobal(global);
+		return global;
+	}
+
+	/**
+	 * Yields the unit of the type implemented by the given impl block, and the
+	 * implemented trait (if any).
+	 * 
+	 * @param module the module of the impl block
+	 * @param ctx    the impl block
+	 * 
+	 * @return the unit, and the trait or {@code null}
+	 */
+	private static Pair<CompilationUnit, RustTraitType> implemented(RustModule module, Impl_blockContext ctx) {
+		Pair<Type, Type> implemented = new RustTypeVisitor(module, module.getUnit()).visitImpl_what(ctx.impl_what());
+
+		CompilationUnit implUnit;
+		if (implemented != null && implemented.getLeft() instanceof RustStructType)
+			implUnit = ((RustStructType) implemented.getLeft()).getUnit();
+		else if (implemented != null && implemented.getLeft() instanceof RustEnumType)
+			implUnit = ((RustEnumType) implemented.getLeft()).getUnit();
+		else
+			throw new UnsupportedOperationException(
+					"Impl blocks are supported only for structs and enums: " + ctx.impl_what().getText());
+		return Pair.of(implUnit, (RustTraitType) implemented.getRight());
 	}
 
 	/**
@@ -311,10 +388,32 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		String file = module.getFilePath();
 		List<Pair<CodeLocation, Unit>> modules = new ArrayList<>();
 		List<Pair<ParserRuleContext, Global>> globals = new ArrayList<>();
+		// the associated constants of the types and of the traits, with the
+		// location of their first impl block or of the trait
+		Map<CompilationUnit,
+				Pair<CodeLocation, List<Pair<ParserRuleContext, Global>>>> associated = new LinkedHashMap<>();
 		for (ItemContext i : module.getBody().item()) {
+			if (i.impl_block() != null) {
+				CompilationUnit type = implemented(module, i.impl_block()).getLeft();
+				for (Impl_itemContext item : i.impl_block().impl_item())
+					if (item.impl_item_tail().const_decl() != null)
+						associated(associated, type, locationOf(i.impl_block(), file),
+								item.impl_item_tail().const_decl(),
+								item.impl_item_tail().const_decl().ident().getText());
+				continue;
+			}
+
 			Pub_itemContext ctx = i.pub_item();
 			if (ctx == null)
 				continue;
+
+			if (ctx.trait_decl() != null) {
+				RustTraitUnit trait = RustTraitType.get(module.qualify(ctx.trait_decl().ident().getText())).getUnit();
+				for (Trait_itemContext item : ctx.trait_decl().trait_item())
+					if (item.ty_sum() != null && item.const_default() != null)
+						associated(associated, trait, locationOf(ctx.trait_decl(), file), item,
+								item.ident().getText());
+			}
 
 			ParserRuleContext declaration = null;
 			String name = null;
@@ -337,6 +436,17 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 				globals.add(Pair.of(declaration, global));
 		}
 
+		// the types and the traits are initialized by an initializer of theirs
+		// (one, if they have impl blocks in more modules)
+		for (Map.Entry<CompilationUnit, Pair<CodeLocation, List<Pair<ParserRuleContext, Global>>>> entry : associated
+				.entrySet())
+			if (entry.getKey().getCodeMembersByName(RustCodeMemberVisitor.INITIALIZER).isEmpty()) {
+				CodeLocation location = entry.getValue().getLeft();
+				entry.getKey().addCodeMember(new RustCodeMemberVisitor(module, entry.getKey())
+						.visitInitializer(location, List.of(), entry.getValue().getRight()));
+				modules.add(Pair.of(location, entry.getKey()));
+			}
+
 		if (modules.isEmpty() && globals.isEmpty())
 			return null;
 
@@ -344,6 +454,27 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 				.visitInitializer(locationOf(module.getBody(), file), modules, globals);
 		module.getUnit().addCodeMember(initializer);
 		return initializer;
+	}
+
+	/**
+	 * Records the associated constant of the given type or trait with the given
+	 * name, if it is not read as its value (see
+	 * {@link #declareGlobals(RustModule)}).
+	 * 
+	 * @param associated  the associated constants to initialize, by type or
+	 *                        trait
+	 * @param unit        the type or the trait
+	 * @param location    the location of the impl block or of the trait
+	 * @param declaration the declaration of the constant
+	 * @param name        the name of the constant
+	 */
+	private static void associated(
+			Map<CompilationUnit, Pair<CodeLocation, List<Pair<ParserRuleContext, Global>>>> associated,
+			CompilationUnit unit, CodeLocation location, ParserRuleContext declaration, String name) {
+		Global global = unit.getGlobal(name);
+		if (global != null && !(global instanceof ConstantGlobal))
+			associated.computeIfAbsent(unit, u -> Pair.of(location, new ArrayList<>())).getRight()
+					.add(Pair.of(declaration, global));
 	}
 
 	/**
@@ -496,22 +627,9 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			program.addUnit(((RustEnumType) t).getUnit());
 
 		if (ctx.impl_block() != null) {
-			// the implemented type, and the implemented trait (if any)
-			Pair<Type, Type> implemented = new RustTypeVisitor(module, module.getUnit())
-					.visitImpl_what(ctx.impl_block().impl_what());
-
-			CompilationUnit implUnit;
-			if (implemented != null && implemented.getLeft() instanceof RustStructType)
-				implUnit = ((RustStructType) implemented.getLeft()).getUnit();
-			else if (implemented != null && implemented.getLeft() instanceof RustEnumType)
-				implUnit = ((RustEnumType) implemented.getLeft()).getUnit();
-			else
-				throw new UnsupportedOperationException(
-						"Impl blocks are supported only for structs and enums: "
-								+ ctx.impl_block().impl_what().getText());
-
-			if (implemented.getRight() != null)
-				implUnit.addAncestor(((RustTraitType) implemented.getRight()).getUnit());
+			// the implemented type (its constants and its traits are declared
+			// with the globals)
+			CompilationUnit implUnit = implemented(module, ctx.impl_block()).getLeft();
 
 			List<CFG> implCfg = new RustCodeMemberVisitor(module, implUnit)
 					.visitImpl_block(ctx.impl_block());
@@ -593,12 +711,11 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 
 		List<CodeMember> fnDefinitions = new ArrayList<>();
 		for (Trait_itemContext traitItemCtx : ctx.trait_item()) {
-			RustCodeMemberVisitor visitor = new RustCodeMemberVisitor(module, traitUnit);
-			Global constant = visitor.visitTrait_const(traitItemCtx);
-			if (constant != null)
-				traitUnit.addGlobal(constant);
+			if (traitItemCtx.ty_sum() != null)
+				// a constant, declared with the globals
+				continue;
 			else if (traitItemCtx.trait_method_decl() != null)
-				fnDefinitions.add(visitor.visitTrait_item(traitItemCtx));
+				fnDefinitions.add(new RustCodeMemberVisitor(module, traitUnit).visitTrait_item(traitItemCtx));
 			else
 				throw new UnsupportedOperationException(
 						"Associated types and macros in traits are not supported: " + traitItemCtx.getText());

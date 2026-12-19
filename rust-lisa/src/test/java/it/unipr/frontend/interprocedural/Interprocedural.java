@@ -181,4 +181,11 @@ public class Interprocedural extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/enums", "enums.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testAssociatedConstants() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/associated-constants",
+				"associated-constants.rs");
+		perform(conf);
+	}
 }

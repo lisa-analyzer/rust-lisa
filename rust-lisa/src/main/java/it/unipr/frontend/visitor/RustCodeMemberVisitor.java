@@ -315,16 +315,18 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	/**
 	 * Yields the code member, named {@value #INITIALIZER}, setting the
-	 * constants and the statics of the module that are not read as constant
-	 * values (e.g., a struct, or a mutable static) to their initial values: it
-	 * calls the ones of the modules declared in the module, then assigns each
-	 * constant and static its initializer. It is called at the start of
-	 * {@code main}, as their values are set before running the program.
+	 * constants and the statics of the unit (a module, or a type or a trait,
+	 * for their associated constants) that are not read as constant values
+	 * (e.g., a struct, or a mutable static) to their initial values: it calls
+	 * the ones of the modules, the types and the traits declared in the unit,
+	 * then assigns each constant and static its initializer. The one of the
+	 * crate is called at the start of {@code main}, as their values are set
+	 * before running the program.
 	 *
-	 * @param location the location of the module
-	 * @param modules  the units of the modules declared in the module that have
-	 *                     an initializer, with the locations of their
-	 *                     declarations
+	 * @param location the location of the unit
+	 * @param modules  the units declared in the unit that have an initializer
+	 *                     (modules, types and traits), with the locations of
+	 *                     their declarations
 	 * @param globals  the declarations of the constants and the statics to
 	 *                     initialize, with their globals
 	 *
@@ -344,8 +346,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		for (Pair<ParserRuleContext, Global> global : globals) {
 			ParserRuleContext declaration = global.getLeft();
-			ExprContext init = declaration instanceof Const_declContext ? ((Const_declContext) declaration).expr()
-					: ((Static_declContext) declaration).expr();
+			ExprContext init;
+			if (declaration instanceof Const_declContext)
+				init = ((Const_declContext) declaration).expr();
+			else if (declaration instanceof Static_declContext)
+				init = ((Static_declContext) declaration).expr();
+			else
+				// the default value of a constant of a trait
+				init = ((Trait_itemContext) declaration).const_default().expr();
 			CodeLocation declared = locationOf(declaration, filePath);
 			statements.add(new RustAssignment(currentCfg, declared,
 					new AccessGlobal(currentCfg, declared, unit, global.getRight()),
@@ -710,43 +718,6 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		return null;
 	}
 
-	/**
-	 * Yields the associated constant declared by {@code ctx} (in an
-	 * {@code impl} block), as a global of the current unit. The value of the
-	 * constant is not tracked yet.
-	 * 
-	 * @param ctx the declaration of the constant
-	 * 
-	 * @return the global representing the constant
-	 */
-	@Override
-	public Global visitConst_decl(Const_declContext ctx) {
-		return constant(ctx, ctx.ident(), ctx.ty_sum());
-	}
-
-	/**
-	 * Yields the associated constant declared by {@code ctx} (in a trait, with
-	 * an optional default value), as a global of the current unit, or
-	 * {@code null} if {@code ctx} does not declare a constant. The value of the
-	 * constant is not tracked yet.
-	 * 
-	 * @param ctx the item of the trait
-	 * 
-	 * @return the global representing the constant, or {@code null}
-	 */
-	public Global visitTrait_const(Trait_itemContext ctx) {
-		// only the production of constants has a type
-		// ('const' ident ':' ty_sum const_default? ';')
-		if (ctx.ty_sum() == null)
-			return null;
-		return constant(ctx, ctx.ident(), ctx.ty_sum());
-	}
-
-	private Global constant(ParserRuleContext ctx, IdentContext name, Ty_sumContext type) {
-		return new Global(locationOf(ctx, filePath), unit, name.getText(), false,
-				new RustTypeVisitor(module, unit).visitTy_sum(type));
-	}
-
 	@Override
 	public CFG visitMethod_decl(Method_declContext ctx) {
 		RustCFGFactory factory = new RustCFGFactory();
@@ -1075,10 +1046,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (ctx.method_decl() != null)
 			return visitMethod_decl(ctx.method_decl());
 
-		if (ctx.const_decl() != null) {
-			unit.addGlobal(visitConst_decl(ctx.const_decl()));
+		if (ctx.const_decl() != null)
+			// declared with the globals of the program (see RustFrontend)
 			return null;
-		}
 
 		throw new UnsupportedOperationException(
 				"Associated types and macros in impl blocks are not supported: " + ctx.getText());
@@ -1180,9 +1150,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			Expression child = visitPath_segment_no_super(ctx.path_segment_no_super());
 
 			if (child instanceof RustVariableRef) {
-				Global global = new Global(locationOf(ctx, filePath), program, child.toString(), true);
-				AccessGlobal access = new AccessGlobal(currentCfg, locationOf(ctx, filePath),
-						container(ctx.path_parent()), global);
+				AccessGlobal access = accessGlobal(locationOf(ctx, filePath), container(ctx.path_parent()),
+						child.toString());
 				RustEnumType enumType = enumOf(access);
 				if (enumType != null
 						&& enumType.getUnit().getVariant(child.toString()) instanceof RustEnumSimpleVariant)
@@ -1239,6 +1208,29 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (container == null)
 			throw new IllegalAccessError("Unable to find unit: " + ctx.getText());
 		return container;
+	}
+
+	/**
+	 * Yields the access to the global of the given unit with the given name: a
+	 * constant declared in the unit (e.g., {@code Square::SIDES}), or in a
+	 * trait implemented by the unit, as the default value of the constant
+	 * (where the access is then resolved), or else any other member of the unit
+	 * (e.g., a variant of an enum, or a function).
+	 * 
+	 * @param location  the location of the access
+	 * @param container the unit
+	 * @param name      the name of the global
+	 * 
+	 * @return the access
+	 */
+	private AccessGlobal accessGlobal(CodeLocation location, Unit container, String name) {
+		if (container.getGlobal(name) != null)
+			return new AccessGlobal(currentCfg, location, container, container.getGlobal(name));
+		if (container instanceof CompilationUnit)
+			for (CompilationUnit ancestor : ((CompilationUnit) container).getImmediateAncestors())
+				if (ancestor.getGlobal(name) != null)
+					return new AccessGlobal(currentCfg, location, ancestor, ancestor.getGlobal(name));
+		return new AccessGlobal(currentCfg, location, container, new Global(location, program, name, true));
 	}
 
 	/**
