@@ -234,7 +234,8 @@ public class RustCFG extends CFG {
 
 			// Add return to exit node if it's the only stmt
 			if (getNodes().size() == 1) {
-				Statement onlyNode = nodes.stream().findFirst().get();
+				// the nodes before removing the no-op ones are stale
+				Statement onlyNode = getNodes().iterator().next();
 
 				NoOp noOp = new NoOp(this, getDescriptor().getLocation());
 				addNode(noOp, true);

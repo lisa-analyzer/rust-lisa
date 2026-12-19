@@ -147,6 +147,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -233,6 +234,21 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * which they are forgotten.
 	 */
 	private LocalVariableTracker variables;
+
+	/**
+	 * The path of the function in which the visited function is declared (e.g.,
+	 * {@code main} for {@code fn helper} declared in {@code main}), or
+	 * {@code null} if it is not declared in a function.
+	 */
+	private String enclosing;
+
+	/**
+	 * The functions declared in the blocks enclosing the visited code, by their
+	 * names, with their paths (e.g., {@code helper} for {@code main::helper}):
+	 * they are visible in the whole blocks, also in the functions declared in
+	 * them.
+	 */
+	private Map<String, String> localFunctions = new HashMap<>();
 
 	/**
 	 * Function use by {@link removeFrom} for collecting nodes to remove
@@ -392,8 +408,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			parameters = visitParam_list(ctx.param_list());
 		Parameter[] parametersArray = parameters.toArray(new Parameter[0]);
 
-		CodeMemberDescriptor cfgDesc = new CodeMemberDescriptor(locationOf(ctx, filePath), unit, false,
-				decorators.getName(), returnType, parametersArray);
+		// a function declared in a function is named after its path (e.g.,
+		// main::helper)
+		String name = enclosing == null ? decorators.getName() : enclosing + "::" + decorators.getName();
+		CodeMemberDescriptor cfgDesc = new CodeMemberDescriptor(locationOf(ctx, filePath), unit, false, name,
+				returnType, parametersArray);
 		factory.setDescriptor(cfgDesc);
 
 		RustCFG rustCFG = factory.produce();
@@ -493,6 +512,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		ws.push(body);
 		while (!ws.isEmpty()) {
 			ParseTree tree = ws.pop();
+			if (tree instanceof Fn_declContext)
+				// a function declared in the body, whose variables are its own
+				continue;
+
 			ParseTree operand = null;
 			if (tree instanceof Pre_exprContext)
 				operand = ((Pre_exprContext) tree).pre_expr();
@@ -1797,6 +1820,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Pair<Statement, Statement> visitBlock(BlockContext ctx) {
+		Map<String, String> outer = declareFunctions(ctx.stmt());
 		enterScope(ctx);
 		Statement entryStmt = null;
 		Statement lastStmt = null;
@@ -1831,12 +1855,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			lastStmt = noOp;
 		}
 
+		localFunctions = outer;
 		return exitScope(ctx, Pair.of(entryStmt, lastStmt));
 	}
 
 	@Override
 	public Pair<Statement, Statement> visitBlock_with_inner_attrs(Block_with_inner_attrsContext ctx) {
 		// TODO: skipping inner attributes for the moment
+		Map<String, String> outer = declareFunctions(ctx.stmt());
 		enterScope(ctx);
 		Statement entryStmt = null;
 		Statement lastStmt = null;
@@ -1871,6 +1897,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			lastStmt = noOp;
 		}
 
+		localFunctions = outer;
 		return exitScope(ctx, Pair.of(entryStmt, lastStmt));
 	}
 
@@ -2039,6 +2066,75 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 						descriptor.getVariables().size(), variable.getScopeStart(), exit, variable.getName()));
 	}
 
+	/**
+	 * Makes the functions declared in a block visible, with their paths, in the
+	 * whole block (also before their declarations, as in Rust).
+	 * 
+	 * @param stmts the statements of the block
+	 * 
+	 * @return the functions visible outside the block, to restore at its end
+	 */
+	private Map<String, String> declareFunctions(List<StmtContext> stmts) {
+		Map<String, String> outer = localFunctions;
+		for (StmtContext stmt : stmts) {
+			Fn_declContext fn = nestedFunction(stmt);
+			if (fn != null) {
+				if (localFunctions == outer)
+					localFunctions = new HashMap<>(outer);
+				String name = fn.fn_head().ident().getText();
+				localFunctions.put(name, path() + "::" + name);
+			}
+		}
+		return outer;
+	}
+
+	/**
+	 * Yields the function declared by the given statement, if any.
+	 * 
+	 * @param stmt the statement
+	 * 
+	 * @return the declaration of the function, or {@code null}
+	 */
+	private static Fn_declContext nestedFunction(StmtContext stmt) {
+		if (stmt.item() == null || stmt.item().pub_item() == null)
+			return null;
+		return stmt.item().pub_item().fn_decl();
+	}
+
+	/**
+	 * Yields the path of the code member being built, which prefixes the names
+	 * of the functions declared in it: its name, qualified by its type or its
+	 * trait for a method (e.g., {@code main}, {@code main::helper} or
+	 * {@code Square::area}).
+	 * 
+	 * @return the path
+	 */
+	private String path() {
+		String name = currentCfg.getDescriptor().getName();
+		return unit == module.getUnit() ? name : unit.getName() + "::" + name;
+	}
+
+	/**
+	 * Adds the function declared by the given statement to the unit of the
+	 * module, named after its path (see {@link #declareFunctions(List)}). Two
+	 * functions with the same signature declared in blocks of the same
+	 * function, that have the same path, are not supported.
+	 * 
+	 * @param fn the declaration of the function
+	 */
+	private void visitNestedFunction(Fn_declContext fn) {
+		RustCodeMemberVisitor visitor = new RustCodeMemberVisitor(module, module.getUnit());
+		visitor.enclosing = path();
+		visitor.localFunctions = localFunctions;
+		CFG function = visitor.visitFn_decl(fn);
+		if (!module.getUnit().addCodeMember(function))
+			// e.g., a function declared in a block of a function, with the
+			// same name of one declared in the function
+			throw new UnsupportedOperationException(
+					"Functions with the same signature declared in two blocks of the same function are not supported: "
+							+ function.getDescriptor().getSignature());
+	}
+
 	@Override
 	public Expression visitItem(ItemContext ctx) {
 		// Note that this function is an extract of what can be found in
@@ -2048,7 +2144,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		if (ctx.item_macro_use() == null)
 			throw new UnsupportedOperationException(
-					"Parsing shouldn't be here - visitItem() function was called but there is no macro rule to parse");
+					"Only functions and macros can be declared in functions: " + ctx.getText());
 
 		// Both macro definitions and calls are here
 		// TODO parsing only calls for now
@@ -2062,6 +2158,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 			currentCfg.addNode(noOp);
 
+			return Pair.of(noOp, noOp);
+		}
+
+		Fn_declContext fn = nestedFunction(ctx);
+		if (fn != null) {
+			// a function declared in the code member, built apart
+			visitNestedFunction(fn);
+			NoOp noOp = new NoOp(currentCfg, locationOf(ctx, filePath));
+			currentCfg.addNode(noOp);
 			return Pair.of(noOp, noOp);
 		}
 
@@ -3008,7 +3113,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					: null);
 			String targetName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getTarget().getName()
 					: head.toString());
-			if (!(head instanceof AccessGlobal)) {
+			if (!(head instanceof AccessGlobal) && localFunctions.containsKey(targetName)) {
+				// a function declared in a block enclosing the call
+				receiverName = module.getUnit().getName();
+				targetName = localFunctions.get(targetName);
+			} else if (!(head instanceof AccessGlobal)) {
 				// a function declared in the module, or imported by a use
 				// declaration
 				Pair<String, String> function = module.resolveFunction(targetName);
