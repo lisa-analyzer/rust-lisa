@@ -32,7 +32,8 @@ cd rust-lisa
 Relative paths are resolved from the `rust-lisa` folder.
 The file is the crate root: its modules, declared inline (`mod m { .. }`) or in their own files (`mod m;`, that is `m.rs` or `m/mod.rs` next to it), are analyzed with it. A module is a LiSA `CodeUnit` named after its path (e.g., `geometry::shapes`), and so are its structs, enums and traits (e.g., `geometry::Point`); names are resolved through `use` declarations, `self`, `super` and `crate`.
 
-RustLiSA runs an analysis with a field-sensitive point-based heap (one abstract location for each allocation site, with one value for each field), intervals and inferred types, with the RTA call graph and the modular worst-case interprocedural analysis.
+RustLiSA runs an analysis with a field-sensitive point-based heap (one abstract location for each allocation site, with one value for each field), intervals and inferred types, with the RTA call graph and a fully context-sensitive interprocedural analysis (`RustEntryStateContextBasedAnalysis`).
+A recursive call is analyzed as a normal call while the values of its parameters are new (e.g., `fact(4)` is analyzed as `fact(3)`, `fact(2)` and `fact(1)`), up to 200 calls of the same function on the call stack and 1000 calls of each function, and the recursion is then solved with a fixpoint (e.g., `fact(n)` with an unknown `n`).
 Calls to code that is not in the program (e.g., `println!` or functions declared in `extern` blocks) return an unknown value of their declared type (LiSA's `ReturnTopPolicy`).
 The `?` operator either yields an unknown value or returns the residual (`None` or `Err(e)`) from the function, through LiSA's error states and catch blocks; the values of `Option` and `Result` are not modeled yet.
 Local variables whose address is taken (e.g., `&x` or `&mut x as *mut i32`) are stored in memory cells (`pp@<function>::x`), so that the heap analysis tracks the references to them. Tuples, structs and arrays are values, copied when assigned, while a reference to one of their fields or elements (e.g., `&mut t.0`) points to it: the heap is LiSA's field-sensitive one, extended by `RustPointBasedHeap` so that such references are not copied as values.
@@ -46,8 +47,8 @@ You can list all the Gradle tasks with
 # 🧪 Tests
 Each test is a folder of `rust-lisa/rust-testcases` with a Rust program and the expected results:
 - `cfg/*`: the CFGs built from the program, with no analysis;
-- `analysis/*`: the results of the analysis with the field-sensitive point-based heap, intervals and inferred types (e.g., `references-*` and `raw-pointers` for references and pointers to local variables);
-- `interprocedural/*`: the results of the same analysis with the context-sensitive interprocedural analysis (e.g., `mut-reference-parameter`, `struct-references` and `field-references` for references passed to functions and methods).
+- `analysis/*`: the results of the analysis with the field-sensitive point-based heap, intervals and inferred types, with the modular worst-case interprocedural analysis, where calls return an unknown value (e.g., `references-*` and `raw-pointers` for references and pointers to local variables);
+- `interprocedural/*`: the results of the analysis run by RustLiSA, with the same domain and the context-sensitive interprocedural analysis (e.g., `mut-reference-parameter`, `struct-references` and `field-references` for references passed to functions and methods).
 
 The actual results are dumped in `rust-lisa/rust-outputs` (ignored by git) and compared with the expected ones.
 ```bash
