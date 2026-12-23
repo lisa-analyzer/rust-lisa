@@ -280,4 +280,10 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/trait-objects", "trait-objects.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testNestedImports() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/nested-imports", "nested-imports.rs");
+		perform(conf);
+	}
 }

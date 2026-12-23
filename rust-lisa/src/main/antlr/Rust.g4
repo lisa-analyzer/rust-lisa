@@ -106,7 +106,9 @@ use_suffix
    ;
 
 use_item
-   : any_ident rename?
+   : any_ident ('::' any_ident)* use_suffix? // e.g., shapes::side in use geometry::{shapes::side, area}
+   | '{' use_item_list? '}'
+   | '*'
    ;
 
 use_item_list

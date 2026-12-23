@@ -605,39 +605,64 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	/**
 	 * Records the imports of a {@code use} declaration in the given module,
 	 * e.g., {@code use geometry::Point;}, {@code use geometry::{Point, double
-	 * as twice};} or {@code use geometry::*;}.
+	 * as twice};}, {@code use geometry::*;} or {@code use
+	 * geometry::{shapes::{self, side}, area};}.
 	 */
 	private static void declareUse(RustModule module, Use_pathContext ctx) {
 		List<String> prefix = new ArrayList<>();
 		if (ctx.getChild(0).getText().equals("::"))
 			// a path from the crate root (in Rust 2015)
 			prefix.add("crate");
-		for (Any_identContext segment : ctx.any_ident())
-			prefix.add(segment.getText());
 
-		Use_suffixContext suffix = ctx.use_suffix();
 		if (ctx.use_item_list() != null)
 			declareUses(module, prefix, ctx.use_item_list());
-		else if (suffix == null)
-			module.addImport(prefix.get(prefix.size() - 1), prefix);
-		else if (suffix.rename() != null)
-			module.addImport(suffix.rename().ident().getText(), prefix);
-		else if (suffix.getChild(1).getText().equals("*"))
-			module.addGlob(prefix);
-		else if (suffix.use_item_list() != null)
-			declareUses(module, prefix, suffix.use_item_list());
+		else
+			declareUse(module, prefix, ctx.any_ident(), ctx.use_suffix());
 	}
 
+	/**
+	 * Records the imports of the path made of the given prefix, names and
+	 * suffix (e.g., {@code geometry}, {@code shapes} and {@code ::{self, side}}
+	 * in {@code use geometry::{shapes::{self, side}}}). In a group, a path that
+	 * is {@code self} denotes the prefix (e.g., {@code shapes} in {@code use
+	 * geometry::shapes::{self}}).
+	 */
+	private static void declareUse(RustModule module, List<String> prefix, List<Any_identContext> names,
+			Use_suffixContext suffix) {
+		List<String> path = new ArrayList<>(prefix);
+		for (Any_identContext name : names)
+			path.add(name.getText());
+		if (!prefix.isEmpty() && names.size() == 1 && names.get(0).getText().equals("self"))
+			path.remove(path.size() - 1);
+		if (path.isEmpty())
+			return;
+
+		if (suffix == null)
+			module.addImport(path.get(path.size() - 1), path);
+		else if (suffix.rename() != null)
+			module.addImport(suffix.rename().ident().getText(), path);
+		else if (suffix.getChild(1).getText().equals("*"))
+			module.addGlob(path);
+		else if (suffix.use_item_list() != null)
+			declareUses(module, path, suffix.use_item_list());
+	}
+
+	/**
+	 * Records the imports of the items of a group with the given prefix (e.g.,
+	 * {@code Point} and {@code shapes::side} in {@code use geometry::{Point,
+	 * shapes::side}}).
+	 */
 	private static void declareUses(RustModule module, List<String> prefix, Use_item_listContext ctx) {
-		for (Use_itemContext item : ctx.use_item()) {
-			List<String> target = new ArrayList<>(prefix);
-			// use geometry::{self} imports geometry
-			if (!item.any_ident().getText().equals("self"))
-				target.add(item.any_ident().getText());
-			if (!target.isEmpty())
-				module.addImport(item.rename() != null ? item.rename().ident().getText()
-						: target.get(target.size() - 1), target);
-		}
+		for (Use_itemContext item : ctx.use_item())
+			if (!item.any_ident().isEmpty())
+				declareUse(module, prefix, item.any_ident(), item.use_suffix());
+			else if (item.use_item_list() != null)
+				// a nested group (e.g., {Point, area} in use geometry::{{Point,
+				// area}})
+				declareUses(module, prefix, item.use_item_list());
+			else if (item.getChild(0).getText().equals("*") && !prefix.isEmpty())
+				// e.g., use geometry::{*}
+				module.addGlob(prefix);
 	}
 
 	/**
