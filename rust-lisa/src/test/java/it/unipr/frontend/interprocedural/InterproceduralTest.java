@@ -5,6 +5,7 @@ import it.unipr.frontend.TestHelpers;
 import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.util.testing.TestConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 public class InterproceduralTest extends RustLiSATestExecutor {
 
@@ -218,6 +219,15 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	public void testUnknownReceivers() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/unknown-receivers",
 				"unknown-receivers.rs");
+		perform(conf);
+	}
+
+	@Test
+	// the names of glob imports from outside the crate were looked up
+	// exponentially many times
+	@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	public void testGlobImports() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/glob-imports", "glob-imports.rs");
 		perform(conf);
 	}
 }

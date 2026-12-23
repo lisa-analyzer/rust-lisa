@@ -61,6 +61,12 @@ public class RustModule {
 	private final List<List<String>> globs = new ArrayList<>();
 
 	/**
+	 * The names being looked up in this module through its imports, that are
+	 * not looked up again while they are (see {@link #lookup(String, int)}).
+	 */
+	private final Set<String> lookingUp = new HashSet<>();
+
+	/**
 	 * Builds the crate root.
 	 *
 	 * @param unit      the unit of the crate root, holding its functions
@@ -280,7 +286,11 @@ public class RustModule {
 	/**
 	 * Yields the module or the full name of the type denoted by the given name
 	 * in this module: a module or a type declared in it, or imported by a
-	 * {@code use} declaration.
+	 * {@code use} declaration. A name met again while it is being looked up
+	 * through the imports of this module denotes nothing (e.g., {@code std},
+	 * looked up through the glob import {@code use std::mem::*;} that starts
+	 * with it): looking it up again would follow the same imports, finding
+	 * nothing more.
 	 */
 	private Object lookup(String name, int depth) {
 		if (modules.containsKey(name))
@@ -288,25 +298,29 @@ public class RustModule {
 		if (types.contains(name))
 			return qualify(name);
 
-		if (depth > MAX_IMPORTS)
+		if (depth > MAX_IMPORTS || !lookingUp.add(name))
 			return null;
 
-		List<String> imported = imports.get(name);
-		if (imported != null)
-			return walk(imported, depth + 1);
+		try {
+			List<String> imported = imports.get(name);
+			if (imported != null)
+				return walk(imported, depth + 1);
 
-		for (List<String> glob : globs) {
-			Object container = walk(glob, depth + 1);
-			if (container instanceof RustModule) {
-				RustModule module = (RustModule) container;
-				if (module.modules.containsKey(name))
-					return module.modules.get(name);
-				if (module.types.contains(name))
-					return module.qualify(name);
+			for (List<String> glob : globs) {
+				Object container = walk(glob, depth + 1);
+				if (container instanceof RustModule) {
+					RustModule module = (RustModule) container;
+					if (module.modules.containsKey(name))
+						return module.modules.get(name);
+					if (module.types.contains(name))
+						return module.qualify(name);
+				}
 			}
-		}
 
-		return null;
+			return null;
+		} finally {
+			lookingUp.remove(name);
+		}
 	}
 
 	/**
