@@ -1,12 +1,20 @@
 package it.unipr.analysis.heap;
 
 import it.unive.lisa.analysis.SemanticException;
+import it.unive.lisa.analysis.SemanticOracle;
 import it.unive.lisa.analysis.heap.HeapDomain.HeapReplacement;
 import it.unive.lisa.analysis.heap.pointbased.FieldSensitivePointBasedHeap;
+import it.unive.lisa.lattices.ExpressionSet;
+import it.unive.lisa.lattices.heap.allocations.AllocationSite;
 import it.unive.lisa.lattices.heap.allocations.HeapEnvWithFields;
 import it.unive.lisa.lattices.heap.allocations.StackAllocationSite;
+import it.unive.lisa.program.cfg.ProgramPoint;
+import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.Identifier;
+import it.unive.lisa.symbolic.value.Variable;
+import java.util.LinkedList;
 import java.util.List;
+import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * The field-sensitive point-based heap of LiSA, where a pointer to a field (or
@@ -15,7 +23,10 @@ import java.util.List;
  * (value semantics), copying also the fields they point to. A pointer to a
  * field is instead built only by a reference to it (e.g., {@code &mut t.0}):
  * when assigned, the pointer is copied, so that the reference aliases the
- * field.
+ * field. A field holding a value in memory (e.g., the tuple {@code t.1} of
+ * {@code t = (1, (2, 3))}) is read as the locations it points to, so that
+ * assigning it to a variable copies the value (e.g., {@code let w = t.1;}), or
+ * the reference it holds.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -31,5 +42,57 @@ public class RustPointBasedHeap extends FieldSensitivePointBasedHeap {
 		if (site.getField() != null)
 			return store(state, id, site);
 		return super.shallowCopy(state, id, site, replacements);
+	}
+
+	/**
+	 * {@inheritDoc}<br>
+	 * <br>
+	 * A field (or an element) assigned to a variable that holds a pointer
+	 * (e.g., {@code t.1}, holding the tuple of {@code t = (1, (2, 3))}) is
+	 * assigned as the locations it points to, as a variable holding a pointer
+	 * is: a value in memory is copied (e.g., {@code let w = t.1;}), a reference
+	 * is copied as a pointer, aliasing the referenced location. LiSA assigns
+	 * instead the field itself, that is not a pointer, and the variable points
+	 * to nothing.
+	 */
+	@Override
+	public Pair<HeapEnvWithFields, List<HeapReplacement>> assign(
+			HeapEnvWithFields state,
+			Identifier id,
+			SymbolicExpression expression,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		SymbolicExpression rhs = expression.removeTypingExpressions();
+		if (state.isBottom() || !(id instanceof Variable) || rhs instanceof Identifier
+				|| !rhs.mightNeedRewriting())
+			return super.assign(state, id, expression, pp, oracle);
+
+		Pair<HeapEnvWithFields, List<HeapReplacement>> sss = smallStepSemantics(state, expression, pp, oracle);
+		ExpressionSet locations = rewrite(sss.getLeft(), rhs, pp, oracle);
+		if (locations.elements().stream().noneMatch(l -> holdsPointer(sss.getLeft(), l)))
+			return super.assign(state, id, expression, pp, oracle);
+
+		// each location is assigned as an identifier, that LiSA resolves to
+		// the locations it points to
+		HeapEnvWithFields result = state.bottom();
+		List<HeapReplacement> replacements = new LinkedList<>(sss.getRight());
+		for (SymbolicExpression location : locations) {
+			Pair<HeapEnvWithFields, List<HeapReplacement>> assigned = super.assign(sss.getLeft(), id, location, pp,
+					oracle);
+			result = result.lub(assigned.getLeft());
+			replacements.addAll(assigned.getRight());
+		}
+
+		return Pair.of(result, replacements);
+	}
+
+	/**
+	 * Yields whether the given location is a field (or an element) holding a
+	 * pointer in the given state.
+	 */
+	private static boolean holdsPointer(HeapEnvWithFields state, SymbolicExpression location) {
+		return location instanceof AllocationSite && ((AllocationSite) location).getField() != null
+				&& state.knowsIdentifier((Identifier) location);
 	}
 }

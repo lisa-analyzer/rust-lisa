@@ -12,4 +12,10 @@ public class RustStruct extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/struct", "struct.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testFieldCopies() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/field-copies", "field-copies.rs");
+		perform(conf);
+	}
 }
