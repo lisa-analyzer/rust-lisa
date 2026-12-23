@@ -1155,8 +1155,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			// declared with the globals of the program (see RustFrontend)
 			return null;
 
-		throw new UnsupportedOperationException(
-				"Associated types and macros in impl blocks are not supported: " + ctx.getText());
+		if (ctx.ty_sum() != null)
+			// an associated type (e.g., type Output = P;), that is not
+			// modeled: a path to it (e.g., Self::Output) denotes any type (see
+			// RustTypeVisitor)
+			return null;
+
+		throw new UnsupportedOperationException("Macros in impl blocks are not supported: " + ctx.getText());
 	}
 
 	@Override
