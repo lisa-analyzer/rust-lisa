@@ -6,7 +6,7 @@ import it.unive.lisa.DefaultConfiguration;
 import it.unive.lisa.util.testing.TestConfiguration;
 import org.junit.jupiter.api.Test;
 
-public class Interprocedural extends RustLiSATestExecutor {
+public class InterproceduralTest extends RustLiSATestExecutor {
 
 	@Test
 	public void testSum() {
@@ -211,6 +211,13 @@ public class Interprocedural extends RustLiSATestExecutor {
 	@Test
 	public void testExternalTypes() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/external-types", "external-types.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testUnknownReceivers() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/unknown-receivers",
+				"unknown-receivers.rs");
 		perform(conf);
 	}
 }
