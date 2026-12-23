@@ -195,8 +195,11 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 			if (segments != null) {
 				segments.add(tail.ident().getText());
 				String name = module.resolveType(segments);
-				if (name != null)
-					return named(name);
+				// a path denoting no type of the crate denotes a type outside
+				// it (e.g., std::collections::HashMap), or an associated type
+				// (e.g., Self::Item): it is not resolved by its last name, that
+				// may be the one of a type of the crate
+				return name == null ? Untyped.INSTANCE : named(name);
 			}
 		}
 
@@ -230,7 +233,7 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 
 	/**
 	 * Yields the struct, trait, enum or foreign type with the given (full)
-	 * name.
+	 * name, or {@code null} if there is none.
 	 */
 	private static RustType named(String name) {
 		if (RustStructType.has(name))
@@ -241,7 +244,7 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 			return RustEnumType.get(name);
 		else if (RustForeignType.has(name))
 			return RustForeignType.get(name);
-		throw new IllegalAccessError("Unable to find \"" + name + "\" type");
+		return null;
 	}
 
 	@Override
@@ -335,14 +338,17 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 		if (primitive != null)
 			return primitive;
 
-		// a type declared in (or imported by) the module, else a type of
-		// the crate root or a foreign one
+		// a type declared in (or imported by) the module, or in the crate root
 		String name = module.resolveType(List.of(ctx.Ident().getText()));
-		if (name == null && (ctx.Ident().getText().equals("Option") || ctx.Ident().getText().equals("Result")))
-			// TODO the types of the standard library that the ? operator
-			// applies to: their values are not modeled yet
-			return Untyped.INSTANCE;
-		return named(name != null ? name : ctx.Ident().getText());
+		if (name != null)
+			return named(name);
+		if (RustForeignType.has(ctx.Ident().getText()))
+			// a type declared in an extern block
+			return RustForeignType.get(ctx.Ident().getText());
+		// else, a type outside the crate (e.g., Vec, String or Option, whose
+		// values are not modeled), or a type parameter (e.g., T in
+		// fn id<T>(x: T) -> T): any type
+		return Untyped.INSTANCE;
 	}
 
 	@Override

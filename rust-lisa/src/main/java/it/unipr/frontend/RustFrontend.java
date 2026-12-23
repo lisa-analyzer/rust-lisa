@@ -350,12 +350,15 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 
 	/**
 	 * Yields the unit of the type implemented by the given impl block, and the
-	 * implemented trait (if any).
-	 * 
+	 * implemented trait (if any). A trait outside the crate (e.g.,
+	 * {@code fmt::Display} in {@code impl fmt::Display for Point}) is not in
+	 * the program: the type implements its methods, but has no ancestor for it.
+	 *
 	 * @param module the module of the impl block
 	 * @param ctx    the impl block
-	 * 
-	 * @return the unit, and the trait or {@code null}
+	 *
+	 * @return the unit, and the trait or {@code null} if there is none or it is
+	 *             outside the crate
 	 */
 	private static Pair<CompilationUnit, RustTraitType> implemented(RustModule module, Impl_blockContext ctx) {
 		Pair<Type, Type> implemented = new RustTypeVisitor(module, module.getUnit()).visitImpl_what(ctx.impl_what());
@@ -368,7 +371,9 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		else
 			throw new UnsupportedOperationException(
 					"Impl blocks are supported only for structs and enums: " + ctx.impl_what().getText());
-		return Pair.of(implUnit, (RustTraitType) implemented.getRight());
+		return Pair.of(implUnit, implemented.getRight() instanceof RustTraitType
+				? (RustTraitType) implemented.getRight()
+				: null);
 	}
 
 	/**

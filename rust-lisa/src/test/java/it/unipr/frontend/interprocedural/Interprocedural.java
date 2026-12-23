@@ -207,4 +207,10 @@ public class Interprocedural extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/external-paths", "external-paths.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testExternalTypes() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/external-types", "external-types.rs");
+		perform(conf);
+	}
 }

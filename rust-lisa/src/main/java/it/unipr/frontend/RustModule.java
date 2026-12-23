@@ -313,7 +313,11 @@ public class RustModule {
 	 * Yields the module or the full name of the type denoted by the given path
 	 * in this module. A path starts from the crate root ({@code crate}), this
 	 * module ({@code self}), its parent ({@code super}), or a name in this
-	 * module, else in the crate root (as paths in Rust 2015).
+	 * module, else in the crate root (as paths in Rust 2015). A name imported
+	 * by a {@code use} declaration denotes the imported item, even when it is
+	 * outside the crate (e.g., {@code HashMap} after
+	 * {@code use std::collections::HashMap;}): it is not looked up in the crate
+	 * root.
 	 */
 	private Object walk(List<String> segments, int depth) {
 		if (segments.isEmpty())
@@ -333,7 +337,7 @@ public class RustModule {
 			break;
 		default:
 			current = lookup(segments.get(0), depth);
-			if (current == null)
+			if (current == null && !imports.containsKey(segments.get(0)))
 				current = getRoot().lookup(segments.get(0), depth);
 			i = 1;
 		}
