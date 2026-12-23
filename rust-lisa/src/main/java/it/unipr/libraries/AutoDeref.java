@@ -35,7 +35,9 @@ import java.util.Set;
  * {@code !b}, with {@code b: &bool}, is {@code !*b}), and compares two
  * references by the values they refer to (e.g., {@code r < &3} is
  * {@code *r < 3}). The other references (e.g., a string literal, that is a
- * {@code &str}) are operands as they are.
+ * {@code &str}) are operands as they are, except the ones to structs, enum
+ * values, tuples and arrays, that are operands of overloaded operators (see
+ * {@link #onValues}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -133,16 +135,26 @@ public final class AutoDeref {
 
 	/**
 	 * Yields the lub of the results of a binary operator on all the values of
-	 * its operands (see {@link #operandValues}).
+	 * its operands (see {@link #operandValues}). An operand whose values are
+	 * structs, enum values, tuples or arrays (or references to them) is an
+	 * operand of an overloaded operator, that is, of a call to a method of a
+	 * trait of {@code std::ops} or {@code std::cmp} (e.g., {@code p + 1}, with
+	 * {@code impl Add<i32> for P}, {@code p == q}, with
+	 * {@code #[derive(PartialEq)]}, or {@code t == (1, 2)}), which is not
+	 * modeled: the operator yields an unknown value of the given type on it,
+	 * without the effects that the method might have, instead of comparing or
+	 * combining where the values are.
 	 *
-	 * @param <A>       the kind of abstract lattice of the analysis
-	 * @param <D>       the kind of abstract domain of the analysis
-	 * @param analysis  the analysis
-	 * @param state     the state where the operator is evaluated
-	 * @param left      the left-hand side
-	 * @param right     the right-hand side
-	 * @param pp        the program point of the operator
-	 * @param semantics the semantics of the operator on the values
+	 * @param <A>        the kind of abstract lattice of the analysis
+	 * @param <D>        the kind of abstract domain of the analysis
+	 * @param analysis   the analysis
+	 * @param state      the state where the operator is evaluated
+	 * @param left       the left-hand side
+	 * @param right      the right-hand side
+	 * @param pp         the program point of the operator
+	 * @param overloaded the type of the result of the operator when it is
+	 *                       overloaded (e.g., {@code bool} for a comparison)
+	 * @param semantics  the semantics of the operator on the values
 	 *
 	 * @return the state computing the result
 	 *
@@ -154,6 +166,7 @@ public final class AutoDeref {
 			SymbolicExpression left,
 			SymbolicExpression right,
 			ProgramPoint pp,
+			Type overloaded,
 			BinarySemantics<A> semantics)
 			throws SemanticException {
 		AnalysisState<A> result = state.bottomExecution();
@@ -161,9 +174,32 @@ public final class AutoDeref {
 		for (SymbolicExpression leftValue : lefts.getExecutionExpressions()) {
 			AnalysisState<A> rights = operandValues(analysis, lefts, right, pp);
 			for (SymbolicExpression rightValue : rights.getExecutionExpressions())
-				result = result.lub(semantics.apply(rights, leftValue, rightValue));
+				if (isOverloadedOperand(analysis, rights, leftValue, pp)
+						|| isOverloadedOperand(analysis, rights, rightValue, pp))
+					result = result.lub(
+							analysis.smallStepSemantics(rights, new PushAny(overloaded, pp.getLocation()), pp));
+				else
+					result = result.lub(semantics.apply(rights, leftValue, rightValue));
 		}
 		return result;
+	}
+
+	/**
+	 * Yields whether the given value is an operand of an overloaded operator
+	 * (see {@link #onValues}): all its types are structs, enums, tuples or
+	 * arrays, or references to them. An unknown value, that might be also a
+	 * number, is not, and neither is {@code null}, that ends the iterations of
+	 * a for loop.
+	 */
+	private static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> boolean isOverloadedOperand(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			SymbolicExpression value,
+			ProgramPoint pp)
+			throws SemanticException {
+		Set<Type> types = analysis.getRuntimeTypesOf(state, value, pp);
+		return !types.isEmpty() && types.stream().map(AutoDeref::referencedType)
+				.allMatch(type -> type.isInMemoryType() && !type.isNullType());
 	}
 
 	/**

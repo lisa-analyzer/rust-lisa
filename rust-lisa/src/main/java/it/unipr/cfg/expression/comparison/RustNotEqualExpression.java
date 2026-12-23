@@ -49,7 +49,7 @@ public class RustNotEqualExpression extends BinaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 		// the operands might be references (e.g., r + 1, with r: &i32)
-		return AutoDeref.onValues(analysis, state, left, right, this,
+		return AutoDeref.onValues(analysis, state, left, right, this, getStaticType(),
 				(values, leftValue, rightValue) -> onValues(analysis, values, leftValue, rightValue));
 	}
 

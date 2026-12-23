@@ -19,6 +19,7 @@ import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.operator.binary.NumericNonOverflowingMul;
 import it.unive.lisa.type.Type;
+import it.unive.lisa.type.Untyped;
 
 /**
  * Rust multiplication expression (e.g., x * y).
@@ -51,7 +52,7 @@ public class RustMulExpression extends BinaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 		// the operands might be references (e.g., r + 1, with r: &i32)
-		return AutoDeref.onValues(analysis, state, left, right, this,
+		return AutoDeref.onValues(analysis, state, left, right, this, Untyped.INSTANCE,
 				(values, leftValue, rightValue) -> onValues(analysis, values, leftValue, rightValue));
 	}
 

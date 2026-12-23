@@ -19,4 +19,10 @@ public class RustNumerical extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testOverloadedOperators() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/overloaded-operators", "overloaded-operators.rs");
+		perform(conf);
+	}
+
 }

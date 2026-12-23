@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_analysis_overloaded-operators_overloaded-operators.rs.main().graph.json", "P__P.add(P_self,_i32_k).graph.json", "i32_P.sub(P_self,_P_q).graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "3",
+    "duration" : "11ms",
+    "end" : "2026-12-23T23:15:15.685+01:00",
+    "expressions" : "90",
+    "files" : "3",
+    "globals" : "1",
+    "members" : "3",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-23T23:15:15.674+01:00",
+    "statements" : "32",
+    "units" : "3",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/analysis/overloaded-operators"
+  }
+}
