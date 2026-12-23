@@ -202,7 +202,10 @@ public class RustModule {
 	 *
 	 * @return the qualifier and the name of the function, or {@code null} if
 	 *             the function is not declared in the crate (e.g., an extern
-	 *             function)
+	 *             function), unless it is imported from outside the crate: the
+	 *             qualifier is then the path of its module (e.g.,
+	 *             {@code std::mem} for {@code use std::mem::swap;}, see
+	 *             {@link #externalPath(List)})
 	 */
 	public Pair<String, String> resolveFunction(String name) {
 		if (functions.contains(name))
@@ -214,6 +217,10 @@ public class RustModule {
 			String target = imported.get(imported.size() - 1);
 			if (container instanceof RustModule && ((RustModule) container).functions.contains(target))
 				return Pair.of(((RustModule) container).qualifierOf(target), target);
+			if (container == null)
+				// a function outside the crate, that is not resolved by its
+				// name in the units of the crate
+				return Pair.of(externalPath(imported.subList(0, imported.size() - 1)), target);
 		}
 
 		for (List<String> glob : globs) {
@@ -342,6 +349,29 @@ public class RustModule {
 		}
 
 		return current;
+	}
+
+	/**
+	 * Yields the path of an item outside the crate (e.g., of the standard
+	 * library) denoted by the given path in this module: the path as written,
+	 * where a first name imported by a {@code use} declaration is replaced by
+	 * the imported path (e.g., {@code std::mem} for {@code mem}, after
+	 * {@code use std::mem;}), and the leading {@code ::} of the crate root is
+	 * dropped (e.g., {@code std::cmp} for {@code ::std::cmp}, as in Rust 2015).
+	 *
+	 * @param segments the segments of the path
+	 *
+	 * @return the path of the item
+	 */
+	public String externalPath(List<String> segments) {
+		List<String> path = new ArrayList<>(segments);
+		if (path.size() > 1 && path.get(0).equals("crate"))
+			path.remove(0);
+		else if (imports.containsKey(path.get(0)))
+			path.addAll(0, imports.get(path.remove(0)));
+		else if (getRoot().imports.containsKey(path.get(0)))
+			path.addAll(0, getRoot().imports.get(path.remove(0)));
+		return String.join("::", path);
 	}
 
 	/**

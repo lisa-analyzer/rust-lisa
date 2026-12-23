@@ -106,6 +106,7 @@ import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
 import it.unipr.rust.antlr.RustParser.*;
+import it.unive.lisa.program.CodeUnit;
 import it.unive.lisa.program.CompilationUnit;
 import it.unive.lisa.program.Global;
 import it.unive.lisa.program.Program;
@@ -1215,7 +1216,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	/**
 	 * Yields the unit denoted by the given path, resolved in the module of the
 	 * code: a module, a struct, an enum or a trait (e.g., the container of
-	 * {@code geometry::double} or {@code Point::new}).
+	 * {@code geometry::double} or {@code Point::new}). A path denoting no unit
+	 * of the crate denotes a module or a type outside it (e.g.,
+	 * {@code std::mem} in {@code std::mem::swap}, or {@code i32} in
+	 * {@code i32::MAX}), that is a unit not in the program, named after the
+	 * path (see {@link RustModule#externalPath(List)}): a call to one of its
+	 * functions is a call to code that is not in the program, and one of its
+	 * constants is an unknown value.
 	 */
 	private Unit container(Path_parentContext ctx) {
 		if (ctx.ty_sum() != null)
@@ -1223,14 +1230,16 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		List<String> segments = segments(ctx);
 		String name = segments == null ? null : module.resolveUnit(segments);
-		if (name == null && (segments == null || !List.of("crate", "self", "super").contains(segments.get(0))))
+		if (name == null && (segments == null || segments.equals(List.of("Self"))))
 			// e.g., Self, that is, the unit of an impl block
 			name = visitPath_parent(ctx).toString();
 
 		Unit container = name == null ? null : program.getUnit(name);
-		if (container == null)
+		if (container != null)
+			return container;
+		if (segments == null || segments.equals(List.of("Self")))
 			throw new IllegalAccessError("Unable to find unit: " + ctx.getText());
-		return container;
+		return new CodeUnit(locationOf(ctx, filePath), program, module.externalPath(segments));
 	}
 
 	/**
