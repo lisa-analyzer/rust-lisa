@@ -52,6 +52,12 @@ public class RustModule {
 
 	private final Set<String> functions = new HashSet<>();
 
+	/**
+	 * The names of the associated functions of the crate (see
+	 * {@link #declareAssociatedFunction(String)}), recorded in the crate root.
+	 */
+	private final Set<String> associated = new HashSet<>();
+
 	private final Set<String> types = new HashSet<>();
 
 	private final Map<String, Global> globals = new HashMap<>();
@@ -120,6 +126,20 @@ public class RustModule {
 	 */
 	public void declareFunction(String name) {
 		functions.add(name);
+	}
+
+	/**
+	 * Declares an associated function with no {@code self} parameter of an impl
+	 * block or of a trait (with its default body) declared in this module
+	 * (e.g., {@code new} of {@code impl S { fn new() -> S { ... } }}), that is,
+	 * a function of a type or a trait that a call to a function of the crate
+	 * root by its name, if not qualified, would be resolved to as well (see
+	 * {@link #resolveFunction(String)}).
+	 *
+	 * @param name the name of the function
+	 */
+	public void declareAssociatedFunction(String name) {
+		getRoot().associated.add(name);
 	}
 
 	/**
@@ -210,10 +230,15 @@ public class RustModule {
 	 * imported from (e.g., {@code f} after {@code use m::f;}, where {@code m}
 	 * declares {@code pub use self::n::f;}). Calls to the functions of the
 	 * crate root are not qualified (as they were before modules were
-	 * supported), unless a module declares a function with the same name. A
-	 * name met again while it is being resolved in this module (e.g., through
-	 * the glob import {@code use super::*;} of a module whose parent imports
-	 * the module by {@code use m::*;}) denotes nothing more.
+	 * supported), unless a module declares a function with the same name, or a
+	 * type or a trait an associated function with the same name (e.g.,
+	 * {@code new}, with {@code fn new() -> i32} in the crate root and
+	 * {@code fn new() -> S} in {@code impl S}, see
+	 * {@link #declareAssociatedFunction(String)}), that the call would be
+	 * resolved to as well. A name met again while it is being resolved in this
+	 * module (e.g., through the glob import {@code use super::*;} of a module
+	 * whose parent imports the module by {@code use m::*;}) denotes nothing
+	 * more.
 	 *
 	 * @param name the name used in the call
 	 *
@@ -294,7 +319,9 @@ public class RustModule {
 	}
 
 	private String qualifierOf(String function) {
-		return parent != null || getRoot().declaredInModules(function) ? unit.getName() : null;
+		return parent != null || getRoot().declaredInModules(function) || getRoot().associated.contains(function)
+				? unit.getName()
+				: null;
 	}
 
 	private boolean declaredInModules(String function) {

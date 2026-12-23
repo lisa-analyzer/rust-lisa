@@ -172,6 +172,12 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testRootFunctions() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/root-functions", "root-functions.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testStatics() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/statics", "statics.rs");
 		perform(conf);

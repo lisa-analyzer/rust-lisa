@@ -45,11 +45,13 @@ import it.unipr.rust.antlr.RustParser.IdentContext;
 import it.unipr.rust.antlr.RustParser.Impl_blockContext;
 import it.unipr.rust.antlr.RustParser.Impl_itemContext;
 import it.unipr.rust.antlr.RustParser.ItemContext;
+import it.unipr.rust.antlr.RustParser.Method_declContext;
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
 import it.unipr.rust.antlr.RustParser.Pub_itemContext;
 import it.unipr.rust.antlr.RustParser.Struct_declContext;
 import it.unipr.rust.antlr.RustParser.Trait_declContext;
 import it.unipr.rust.antlr.RustParser.Trait_itemContext;
+import it.unipr.rust.antlr.RustParser.Trait_method_declContext;
 import it.unipr.rust.antlr.RustParser.Ty_sumContext;
 import it.unipr.rust.antlr.RustParser.Use_itemContext;
 import it.unipr.rust.antlr.RustParser.Use_item_listContext;
@@ -209,7 +211,9 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	/**
 	 * Declares the items of the given module, and of the modules declared in
 	 * it: the modules, creating their units and parsing their files; the
-	 * structs, enums and traits, creating their units; the functions; and the
+	 * structs, enums and traits, creating their units; the functions; the
+	 * associated functions of the impl blocks and of the traits (see
+	 * {@link RustModule#declareAssociatedFunction(String)}); and the
 	 * {@code use} declarations. The fields, variants and code of the items are
 	 * added when visiting them.
 	 * 
@@ -220,6 +224,14 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	private void declare(RustModule module) throws IOException {
 		String file = module.getFilePath();
 		for (ItemContext i : module.getBody().item()) {
+			if (i.impl_block() != null)
+				for (Impl_itemContext item : i.impl_block().impl_item()) {
+					Method_declContext method = item.impl_item_tail().method_decl();
+					if (method != null
+							&& (method.method_param_list() == null || method.method_param_list().self_param() == null))
+						module.declareAssociatedFunction(method.fn_head().ident().getText());
+				}
+
 			Pub_itemContext ctx = i.pub_item();
 			if (ctx == null)
 				continue;
@@ -246,6 +258,13 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 				RustTraitType.lookup(name, unit);
 				// the default methods of the trait are code of the program
 				program.addUnit(unit);
+				for (Trait_itemContext item : trait.trait_item()) {
+					Trait_method_declContext method = item.trait_method_decl();
+					if (method != null && method.block_with_inner_attrs() != null
+							&& (method.trait_method_param_list() == null
+									|| method.trait_method_param_list().self_param() == null))
+						module.declareAssociatedFunction(method.fn_head().ident().getText());
+				}
 			} else if (ctx.fn_decl() != null)
 				module.declareFunction(ctx.fn_decl().fn_head().ident().getText());
 			else if (ctx.use_decl() != null)
