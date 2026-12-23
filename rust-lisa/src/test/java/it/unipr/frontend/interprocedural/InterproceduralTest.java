@@ -288,6 +288,13 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testAssociatedTypes() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/associated-types",
+				"associated-types.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testLibraryModels() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/library-models", "library-models.rs");
 		perform(conf);

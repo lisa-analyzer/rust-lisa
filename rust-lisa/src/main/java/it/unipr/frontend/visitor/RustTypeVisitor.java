@@ -221,15 +221,19 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 			// a type of a module, e.g., geometry::Point
 			List<String> segments = ctx.ty_path_parent() == null ? new ArrayList<>(List.of("crate"))
 					: segments(ctx.ty_path_parent());
-			if (segments != null) {
-				segments.add(tail.ident().getText());
-				String name = module.resolveType(segments);
-				// a path denoting no type of the crate denotes a type outside
-				// it (e.g., std::collections::HashMap), or an associated type
-				// (e.g., Self::Item): it is not resolved by its last name, that
-				// may be the one of a type of the crate
-				return name == null ? Untyped.INSTANCE : named(name);
-			}
+			if (segments == null)
+				// a path through a qualified type (e.g., <T as Shape>::Item),
+				// that denotes an associated type: any type, as for Self::Item
+				// (it is not resolved by its last name, that may be the one of
+				// a type of the crate)
+				return Untyped.INSTANCE;
+			segments.add(tail.ident().getText());
+			String name = module.resolveType(segments);
+			// a path denoting no type of the crate denotes a type outside it
+			// (e.g., std::collections::HashMap), or an associated type (e.g.,
+			// Self::Item): it is not resolved by its last name, that may be
+			// the one of a type of the crate
+			return name == null ? Untyped.INSTANCE : named(name);
 		}
 
 		// TODO: we are currently handling just the production ty_path_tail

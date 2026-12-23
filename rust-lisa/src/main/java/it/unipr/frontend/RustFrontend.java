@@ -821,9 +821,15 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 				continue;
 			else if (traitItemCtx.trait_method_decl() != null)
 				fnDefinitions.add(new RustCodeMemberVisitor(module, traitUnit).visitTrait_item(traitItemCtx));
+			else if (traitItemCtx.ident() != null)
+				// an associated type, possibly with bounds or a default (e.g.,
+				// type Item;, type Item: Clone; or type Item = i32;), that is
+				// not modeled: a path to it (e.g., Self::Item) denotes any type
+				// (see RustTypeVisitor)
+				continue;
 			else
 				throw new UnsupportedOperationException(
-						"Associated types and macros in traits are not supported: " + traitItemCtx.getText());
+						"Macros in traits are not supported: " + traitItemCtx.getText());
 		}
 
 		for (CodeMember definition : fnDefinitions)
