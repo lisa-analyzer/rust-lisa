@@ -1,5 +1,6 @@
 package it.unipr.frontend;
 
+import it.unipr.cfg.type.composite.enums.RustEnumType;
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
 import it.unive.lisa.program.CodeUnit;
 import it.unive.lisa.program.Global;
@@ -73,8 +74,9 @@ public class RustModule {
 	private final Set<String> lookingUp = new HashSet<>();
 
 	/**
-	 * The names of the functions being resolved in this module, that are not
-	 * resolved again while they are (see {@link #resolveFunction(String)}).
+	 * The names of the functions or of the variants being resolved in this
+	 * module, that are not resolved again while they are (see
+	 * {@link #resolveFunction(String)} and {@link #resolveVariant(String)}).
 	 */
 	private final Set<String> resolving = new HashSet<>();
 
@@ -282,6 +284,62 @@ public class RustModule {
 		} finally {
 			resolving.remove(name);
 		}
+	}
+
+	/**
+	 * Yields the enum and the variant denoted by the given name in this module,
+	 * that is, a variant of an enum of the crate imported by a {@code use}
+	 * declaration (e.g., {@code Red} after {@code use Color::*;} or
+	 * {@code use Color::Red;}, or {@code R} after
+	 * {@code use Color::Red as R;}), also through the ones of the module it is
+	 * imported from (e.g., {@code Red} after {@code use m::*;}, where {@code m}
+	 * declares {@code pub use Color::*;}). As in Rust, the name denotes the
+	 * variant also as a pattern (e.g., {@code Red => 1}), where it is not a
+	 * variable.
+	 *
+	 * @param name the name
+	 *
+	 * @return the full name of the enum and the name of the variant, or
+	 *             {@code null} if the name denotes no variant
+	 */
+	public Pair<String, String> resolveVariant(String name) {
+		if (!resolving.add(name))
+			return null;
+		try {
+			List<String> imported = imports.get(name);
+			if (imported != null && imported.size() > 1) {
+				List<String> path = imported.subList(0, imported.size() - 1);
+				String target = imported.get(imported.size() - 1);
+				Object container = walk(path, 0);
+				if (container instanceof RustModule)
+					return ((RustModule) container).resolveVariant(target);
+				return variantOf(container, target);
+			}
+
+			for (List<String> glob : globs) {
+				Object container = walk(glob, 0);
+				Pair<String, String> variant = container instanceof RustModule
+						? ((RustModule) container).resolveVariant(name)
+						: variantOf(container, name);
+				if (variant != null)
+					return variant;
+			}
+
+			return null;
+		} finally {
+			resolving.remove(name);
+		}
+	}
+
+	/**
+	 * Yields the given enum and variant, if {@code container} is the full name
+	 * of an enum of the crate with such variant, or {@code null} otherwise.
+	 */
+	private static Pair<String, String> variantOf(Object container, String variant) {
+		if (container instanceof String && RustEnumType.has((String) container)
+				&& RustEnumType.get((String) container).getUnit().getVariant(variant) != null)
+			return Pair.of((String) container, variant);
+		return null;
 	}
 
 	/**

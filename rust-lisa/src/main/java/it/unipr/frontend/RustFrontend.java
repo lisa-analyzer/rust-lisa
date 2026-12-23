@@ -188,6 +188,7 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		// (e.g., a trait method returning a struct, or a call to a function
 		// of a module declared later)
 		declare(root);
+		declareVariants(root);
 		declareGlobals(root);
 		visitModule(root);
 
@@ -278,6 +279,38 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 				declare(module.declareModule(name, locationOf(ctx.mod_decl_short(), file), moduleFile,
 						parse(moduleFile)));
 			}
+		}
+	}
+
+	/**
+	 * Declares the variants of the enums of the given module, and of the
+	 * modules declared in it, once all the types are known (e.g.,
+	 * {@code Circle(Point)} before {@code Point}), so that the code can use
+	 * them before their enums (e.g., {@code Color::Red} in a function declared
+	 * before {@code Color}), also by the names imported by {@code use}
+	 * declarations (e.g., {@code Red} after {@code use Color::*;}, see
+	 * {@link RustModule#resolveVariant(String)}).
+	 * 
+	 * @param module the module
+	 */
+	private void declareVariants(RustModule module) {
+		for (ItemContext i : module.getBody().item()) {
+			Pub_itemContext ctx = i.pub_item();
+			if (ctx == null)
+				continue;
+
+			if (ctx.enum_decl() != null) {
+				Enum_declContext decl = ctx.enum_decl();
+				// TODO skipping ty_params? and where_clause?
+				RustEnumUnit enumUnit = RustEnumType.get(module.qualify(decl.ident().getText())).getUnit();
+				if (decl.enum_variant_list() != null)
+					for (Enum_variantContext variant : decl.enum_variant_list().enum_variant())
+						enumUnit.addVariant(variant.enum_variant_main().ident().getText(),
+								new RustTypeVisitor(module, module.getUnit()).visitEnum_variant(variant));
+			} else if (ctx.mod_decl() != null)
+				declareVariants(module.getModule(ctx.mod_decl().ident().getText()));
+			else if (ctx.mod_decl_short() != null)
+				declareVariants(module.getModule(ctx.mod_decl_short().ident().getText()));
 		}
 	}
 
@@ -680,9 +713,6 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		if (ctx.struct_decl() != null)
 			visitStruct_decl(ctx.struct_decl());
 
-		if (ctx.enum_decl() != null)
-			visitEnum_decl(ctx.enum_decl());
-
 		if (ctx.trait_decl() != null)
 			visitTrait_decl(ctx.trait_decl());
 
@@ -709,20 +739,6 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 
 		for (Global f : fields)
 			structUnit.addInstanceGlobal(f);
-
-		return null;
-	}
-
-	@Override
-	public Void visitEnum_decl(Enum_declContext ctx) {
-		// TODO skipping ty_params? and where_clause?
-		String name = ctx.ident().getText();
-		RustEnumUnit enumUnit = RustEnumType.get(module.qualify(name)).getUnit();
-
-		if (ctx.enum_variant_list() != null)
-			for (Enum_variantContext variant : ctx.enum_variant_list().enum_variant())
-				enumUnit.addVariant(variant.enum_variant_main().ident().getText(),
-						new RustTypeVisitor(module, module.getUnit()).visitEnum_variant(variant));
 
 		return null;
 	}

@@ -1249,22 +1249,39 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (ctx.path_parent() != null) {
 			Expression child = visitPath_segment_no_super(ctx.path_segment_no_super());
 
-			if (child instanceof RustVariableRef) {
-				AccessGlobal access = accessGlobal(locationOf(ctx, filePath), container(ctx.path_parent()),
-						child.toString());
-				RustEnumType enumType = enumOf(access);
-				if (enumType != null
-						&& enumType.getUnit().getVariant(child.toString()) instanceof RustEnumSimpleVariant)
-					// a variant with no values (e.g., Color::Red)
-					return new RustEnumLiteral(currentCfg, locationOf(ctx, filePath), enumType, child.toString(),
-							null);
-				return access;
-			}
+			if (child instanceof RustVariableRef)
+				return member(locationOf(ctx, filePath), container(ctx.path_parent()), child.toString());
 
 			throw new UnsupportedOperationException(ctx.getText());
 		}
 
+		if (ctx.path_segment_no_super().ty_args() == null && !ctx.getChild(0).getText().equals("::")) {
+			Pair<String, String> variant = module
+					.resolveVariant(ctx.path_segment_no_super().simple_path_segment().getText());
+			if (variant != null)
+				// a variant imported by a use declaration (e.g., Red after
+				// use Color::*;)
+				return member(locationOf(ctx, filePath), RustEnumType.get(variant.getLeft()).getUnit(),
+						variant.getRight());
+		}
+
 		return visitPath_segment_no_super(ctx.path_segment_no_super());
+	}
+
+	/**
+	 * Yields the member of the given unit with the given name: a variant with
+	 * no values of an enum (e.g., {@code Color::Red}), that is its value, or
+	 * the access to any other member (e.g., {@code Shape::Rect} in
+	 * {@code Shape::Rect(2, 3)}, or {@code Square::SIDES}, see
+	 * {@link #accessGlobal(CodeLocation, Unit, String)}).
+	 */
+	private Expression member(CodeLocation location, Unit container, String name) {
+		AccessGlobal access = accessGlobal(location, container, name);
+		RustEnumType enumType = enumOf(access);
+		if (enumType != null && enumType.getUnit().getVariant(name) instanceof RustEnumSimpleVariant)
+			// a variant with no values (e.g., Color::Red)
+			return new RustEnumLiteral(currentCfg, location, enumType, name, null);
+		return access;
 	}
 
 	/**
@@ -1660,6 +1677,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			boolean byReference = ctx.getChild(0).getText().equals("ref");
 			boolean mutable = byReference && ctx.getChild(1).getText().equals("mut");
 			RustPattern subPattern = ctx.pat() == null ? null : visitPat(ctx.pat());
+			Pair<String, String> variant = byReference || subPattern != null ? null : module.resolveVariant(name);
+			if (variant != null && RustEnumType.get(variant.getLeft()).getUnit()
+					.getVariant(variant.getRight()) instanceof RustEnumSimpleVariant)
+				// a variant with no values imported by a use declaration
+				// (e.g., Red after use Color::*;), not a variable
+				return new RustEnumVariantPattern(location, RustEnumType.get(variant.getLeft()), variant.getRight(),
+						null, List.of());
 			if (!byReference && subPattern == null && Character.isUpperCase(name.charAt(0)))
 				// TODO the grammar parses a path made of a single identifier
 				// (e.g., a constant, or a variant brought into scope like None)
@@ -1724,7 +1748,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	/**
 	 * Yields the pattern starting with a path: a variant of an enum (e.g.,
 	 * {@code Color::Red}, {@code Color::RGB(r, g, b)} or {@code Message::Move {
-	 * x, y }}), a struct (e.g., {@code Point { x, y }}) or a macro.
+	 * x, y }}, also by its name imported by a {@code use} declaration, e.g.,
+	 * {@code RGB(r, g, b)} after {@code use Color::*;}), a struct (e.g.,
+	 * {@code Point { x, y }}) or a macro.
 	 * 
 	 * @param ctx the pattern
 	 * 
@@ -1760,11 +1786,21 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 		String enumName = segments.length > 1 ? typeName(Arrays.asList(segments).subList(0, segments.length - 1))
 				: null;
+		String variantName = name;
+		if (segments.length == 1) {
+			// a variant imported by a use declaration (e.g., Circle(r) after
+			// use Shape::*;)
+			Pair<String, String> variant = module.resolveVariant(name);
+			if (variant != null) {
+				enumName = variant.getLeft();
+				variantName = variant.getRight();
+			}
+		}
 		if (enumName != null && RustEnumType.has(enumName)) {
 			RustEnumType enumType = RustEnumType.get(enumName);
-			if (!hasVariant(enumType, delimiter, name, fields, patterns.size(), rest))
+			if (!hasVariant(enumType, delimiter, variantName, fields, patterns.size(), rest))
 				throw new UnsupportedOperationException("Use of undeclared struct field in " + ctx.getText());
-			return new RustEnumVariantPattern(location, enumType, name, fields, patterns);
+			return new RustEnumVariantPattern(location, enumType, variantName, fields, patterns);
 		}
 
 		String structName = segments.length == 1 ? typeName(List.of(name))

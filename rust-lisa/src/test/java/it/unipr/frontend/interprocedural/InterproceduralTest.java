@@ -190,6 +190,13 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testImportedVariants() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/imported-variants",
+				"imported-variants.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testAssociatedConstants() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/associated-constants",
 				"associated-constants.rs");
