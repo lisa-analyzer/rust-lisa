@@ -79,6 +79,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     implementation("org.apache.commons:commons-lang3:3.9")
+    implementation("io.github.classgraph:classgraph:4.8.175")
     implementation("io.github.lisa-analyzer:lisa-sdk:1.0")
     implementation("io.github.lisa-analyzer:lisa-analyses:1.0")
     implementation("io.github.lisa-analyzer:lisa-program:1.0")

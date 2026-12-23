@@ -3,6 +3,7 @@ package it.unipr.frontend.interprocedural;
 import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.composite.RustSliceType;
+import it.unipr.libraries.AutoDeref;
 import it.unive.lisa.program.cfg.Parameter;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.call.Call;
@@ -70,6 +71,12 @@ public class RustParameterMatchingStrategy extends FixedOrderMatchingStrategy {
 					&& rt.asPointerType().getInnerType().canBeAssignedTo(formal.getStaticType()))) {
 				// the runtime type is a pointer type and its inner type
 				// canBeAssignedTo the formal type
+				return true;
+			} else if (formal.getStaticType().isNumericType() && types.stream()
+					.anyMatch(rt -> AutoDeref.numericType(rt).canBeAssignedTo(formal.getStaticType()))) {
+				// a method of a primitive type (e.g., abs of i32) called
+				// through references to its receiver (e.g., r.abs(), with
+				// r: &&i32), that are dereferenced automatically
 				return true;
 			} else if (formal.getStaticType().isUnitType()
 					&& runtimeTypesUnwrapped.stream().anyMatch(t -> t.canBeAssignedTo(formal.getStaticType()))) {

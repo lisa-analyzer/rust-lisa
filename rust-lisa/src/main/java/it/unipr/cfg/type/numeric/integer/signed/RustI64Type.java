@@ -17,7 +17,10 @@ import java.util.Set;
  */
 public class RustI64Type implements NumericType, RustType {
 
-	private static final RustI64Type INSTANCE = new RustI64Type();
+	/**
+	 * The unique instance of this type.
+	 */
+	public static final RustI64Type INSTANCE = new RustI64Type();
 
 	/**
 	 * Yields the singleton instance.

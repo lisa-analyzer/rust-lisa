@@ -1,0 +1,42 @@
+# Methods of the floating point types, called on their values (e.g., x.abs(),
+# or f64::abs(x)), also through references to them for abs. The classes are
+# named after their types, and they are added to a program when it refers to
+# them. A floating point literal whose type the analysis does not infer (e.g.,
+# 2.5 in let x: f32 = 2.5;) has the methods of f64. As for the other floating
+# point operations, NaN is not modeled.
+
+class f32:
+	# fn abs(self) -> f32
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+
+	# fn max(self, other: f32) -> f32
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+
+	# fn min(self, other: f32) -> f32
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.floating.RustF32Type::INSTANCE
+
+class f64:
+	# fn abs(self) -> f64
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+
+	# fn max(self, other: f64) -> f64
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+
+	# fn min(self, other: f64) -> f64
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.floating.RustF64Type::INSTANCE

@@ -1,6 +1,7 @@
 package it.unipr.frontend;
 
 import it.unipr.cfg.type.composite.enums.RustEnumType;
+import it.unipr.libraries.LibrarySpecificationProvider;
 import it.unipr.rust.antlr.RustParser.Mod_bodyContext;
 import it.unive.lisa.program.CodeUnit;
 import it.unive.lisa.program.Global;
@@ -248,9 +249,13 @@ public class RustModule {
 	 *             the function is not declared in the crate (e.g., {@code drop}
 	 *             of the prelude, an extern function, or a function imported by
 	 *             a glob import from outside the crate), unless it is imported
-	 *             from outside the crate by its name: the qualifier is then the
-	 *             path of its module (e.g., {@code std::mem} for
-	 *             {@code use std::mem::swap;}, see {@link #externalPath(List)})
+	 *             from outside the crate by its name, or by a glob import from
+	 *             a module modeled by a library (see
+	 *             {@link LibrarySpecificationProvider}): the qualifier is then
+	 *             the path of its module (e.g., {@code std::mem} for
+	 *             {@code use std::mem::swap;}, or {@code std::cmp} for
+	 *             {@code max} after {@code use std::cmp::*;}, see
+	 *             {@link #externalPath(List)})
 	 */
 	public Pair<String, String> resolveFunction(String name) {
 		if (functions.contains(name))
@@ -277,7 +282,11 @@ public class RustModule {
 					Pair<String, String> function = ((RustModule) container).resolveFunction(name);
 					if (function != null)
 						return function;
-				}
+				} else if (container == null
+						&& LibrarySpecificationProvider.isFunctionAvailable(externalPath(glob), name))
+					// a function outside the crate modeled by a library (e.g.,
+					// max after use std::cmp::*;)
+					return Pair.of(externalPath(glob), name);
 			}
 
 			return null;

@@ -56,8 +56,8 @@ fn main() {
         a = abs(-3);
     }
 
-    // the max of std::cmp, imported by a glob import
-    let c = max(1, 2);
+    // the max of std::cmp, imported by a glob import and modeled by a library
+    let c = max(1, 2); // 2, not m::max
 
     // functions of the crate, re-exported
     let x = f(); // 8

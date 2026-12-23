@@ -1,6 +1,6 @@
 // values copied after a branch, where they are one of two values
 
-use std::cmp::max;
+use std::process;
 
 struct P {
     v: i32,
@@ -56,5 +56,5 @@ fn copies(k: i32) -> i32 {
 }
 
 fn main() {
-    let x = copies(max(1, 2)); // 1 or 3
+    let x = copies(process::id() as i32); // 1 or 3
 }

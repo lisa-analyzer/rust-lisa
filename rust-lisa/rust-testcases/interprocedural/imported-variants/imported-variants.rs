@@ -4,7 +4,7 @@ use Color::Blue as B;
 use Color::*;
 use Message::*;
 use Shape::{Circle, Rect};
-use std::cmp::max;
+use std::process;
 
 fn code(c: Color) -> i32 {
     let mut r = 0;
@@ -86,6 +86,6 @@ fn main() {
     let d = area(Circle(2)); // 6
     let e = length(Move { x: 1, y: 4 }); // 5
     let f = length(Quit); // 0
-    let g = pick(max(1, 2)); // 1 or 3
+    let g = pick(process::id() as i32); // 1 or 3
     let h = user::get(); // 2
 }

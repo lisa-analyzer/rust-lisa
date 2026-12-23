@@ -286,4 +286,37 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/nested-imports", "nested-imports.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testLibraryModels() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/library-models", "library-models.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testLibraryReferences() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/library-references",
+				"library-references.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testLibraryFloats() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/library-floats", "library-floats.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testLibraryConstants() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/library-constants",
+				"library-constants.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testLibraryOrdMethods() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/library-ord-methods",
+				"library-ord-methods.rs");
+		perform(conf);
+	}
 }

@@ -17,7 +17,10 @@ import java.util.Set;
  */
 public class RustI8Type implements NumericType, RustType {
 
-	private static final RustI8Type INSTANCE = new RustI8Type();
+	/**
+	 * The unique instance of this type.
+	 */
+	public static final RustI8Type INSTANCE = new RustI8Type();
 
 	/**
 	 * Yields the singleton instance.

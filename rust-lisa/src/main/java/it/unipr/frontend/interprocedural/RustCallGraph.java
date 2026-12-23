@@ -1,13 +1,20 @@
 package it.unipr.frontend.interprocedural;
 
+import it.unipr.cfg.type.numeric.floating.RustF64Type;
+import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
+import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
+import it.unipr.cfg.type.numeric.integer.signed.RustI32Type;
 import it.unipr.cfg.type.primitive.RustPointerType;
+import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.analysis.symbols.SymbolAliasing;
 import it.unive.lisa.events.EventQueue;
 import it.unive.lisa.interprocedural.callgraph.CallGraphConstructionException;
 import it.unive.lisa.interprocedural.callgraph.CallResolutionException;
 import it.unive.lisa.interprocedural.callgraph.RTACallGraph;
 import it.unive.lisa.program.Application;
+import it.unive.lisa.program.ClassUnit;
 import it.unive.lisa.program.CompilationUnit;
+import it.unive.lisa.program.Program;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.NativeCFG;
 import it.unive.lisa.program.cfg.statement.call.Call;
@@ -31,12 +38,14 @@ import java.util.Set;
  * {@code p.m()}) through a pointer to that pointer: the methods of the receiver
  * are the ones of the struct (or enum) reached by following the references. Raw
  * pointers are not dereferenced automatically. A call qualified by a module or
- * a type outside the crate (e.g., {@code std::mem::swap(&mut a, &mut b)} or
- * {@code i32::abs(x)}) has no targets: it is a call to code that is not in the
- * program. A method call whose receiver might be a value of a type without such
- * a method in the program (e.g., {@code v.len()}, with {@code v} a {@code Vec}
- * or an unknown value) is also a call to code that is not in the program,
- * besides a call to the methods of the program it is resolved to.
+ * a type outside the crate (e.g., {@code std::mem::swap(&mut a, &mut b)}) has
+ * no targets, unless a library models the function (e.g.,
+ * {@code std::cmp::max(a, b)}, or {@code i32::abs(x)}): it is a call to code
+ * that is not in the program. A method call whose receiver might be a value of
+ * a type without such a method in the program (e.g., {@code v.len()}, with
+ * {@code v} a {@code Vec} or an unknown value) is also a call to code that is
+ * not in the program, besides a call to the methods of the program it is
+ * resolved to.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -55,9 +64,15 @@ public class RustCallGraph extends RTACallGraph {
 	 */
 	private final Map<Call, Call> withOpenCalls = new IdentityHashMap<>();
 
+	/**
+	 * The application whose calls are resolved.
+	 */
+	private Application app;
+
 	@Override
 	public void init(Application app, EventQueue events) throws CallGraphConstructionException {
 		super.init(app, events);
+		this.app = app;
 		withOpenCalls.clear();
 	}
 
@@ -133,11 +148,32 @@ public class RustCallGraph extends RTACallGraph {
 		super.resolveNonInstance(call, types, targets, natives, aliasing);
 	}
 
+	/**
+	 * {@inheritDoc}<br>
+	 * <br>
+	 * The methods of a value of a primitive type (e.g., {@code abs} in
+	 * {@code x.abs()}) are the ones of the class named after the type, modeled
+	 * by a library (see
+	 * {@link it.unipr.libraries.LibrarySpecificationProvider}). An integer
+	 * (floating point) literal whose type is not inferred has the methods of
+	 * {@code i32} ({@code f64}), as Rust does for the literals with no other
+	 * constraint.
+	 */
 	@Override
 	public CompilationUnit getReceiverCompilationUnit(Type receiverType) {
 		Type type = receiverType;
 		while (type.isPointerType() && !(type instanceof RustPointerType))
 			type = type.asPointerType().getInnerType();
-		return type.isUnitType() ? type.asUnitType().getUnit() : null;
+		if (type.isUnitType())
+			return type.asUnitType().getUnit();
+		if (type instanceof RustUnconstrainedInt)
+			type = RustI32Type.getInstance();
+		else if (type instanceof RustUnconstrainedFloat)
+			type = RustF64Type.getInstance();
+		if (type instanceof RustType)
+			for (Program program : app.getPrograms())
+				if (program.getUnit(type.toString()) instanceof ClassUnit)
+					return (ClassUnit) program.getUnit(type.toString());
+		return null;
 	}
 }

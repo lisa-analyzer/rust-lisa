@@ -19,7 +19,10 @@ public class RustU128Type implements NumericType, RustType {
 	// TODO LiSA does not support 128 bits type. So no method isXXBits will be
 	// true.
 
-	private static final RustU128Type INSTANCE = new RustU128Type();
+	/**
+	 * The unique instance of this type.
+	 */
+	public static final RustU128Type INSTANCE = new RustU128Type();
 
 	/**
 	 * Yields the singleton instance.

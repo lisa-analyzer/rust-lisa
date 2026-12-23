@@ -1,0 +1,19 @@
+# Functions of the standard library outside the methods of the primitive types
+# (see integers.txt). A library is named after the path of its module, with
+# dots in place of ::, and it is added to a program when the program refers to
+# the module (e.g., std::cmp::max(a, b), or max(a, b) after use std::cmp::max;)
+
+library std.cmp:
+	location std.cmp
+
+	# max<T: Ord>(v1: T, v2: T) -> T
+	method max: it.unipr.libraries.cmp.Max
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param v1 type it.unive.lisa.type.Untyped::INSTANCE
+		param v2 type it.unive.lisa.type.Untyped::INSTANCE
+
+	# min<T: Ord>(v1: T, v2: T) -> T
+	method min: it.unipr.libraries.cmp.Min
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param v1 type it.unive.lisa.type.Untyped::INSTANCE
+		param v2 type it.unive.lisa.type.Untyped::INSTANCE

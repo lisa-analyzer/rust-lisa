@@ -1,0 +1,314 @@
+# Constants and methods of the integer types, called on their values (e.g.,
+# x.abs(), or i32::abs(x)), also through references to them (e.g., r.abs(),
+# with r: &i32). The classes are named after their types, and they are added
+# to a program when it refers to them. An integer literal whose type the
+# analysis does not infer (e.g., 5 in let x: i64 = 5;) has the methods of i32,
+# which compute the same values as the ones of the other integer types, since
+# the integers are unbounded (overflows are not modeled). isize and usize are
+# the ones of a 64-bit target.
+
+class i8:
+	field MIN type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE default -128
+	field MAX type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE default 127
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 8
+
+	# fn abs(self) -> i8
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+
+	# fn pow(self, exp: u32) -> i8
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: i8) -> i8, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+
+	# fn min(self, other: i8) -> i8, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI8Type::INSTANCE
+
+class i16:
+	field MIN type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE default -32768
+	field MAX type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE default 32767
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 16
+
+	# fn abs(self) -> i16
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+
+	# fn pow(self, exp: u32) -> i16
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: i16) -> i16, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+
+	# fn min(self, other: i16) -> i16, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI16Type::INSTANCE
+
+class i32:
+	field MIN type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE default -2147483648
+	field MAX type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE default 2147483647
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 32
+
+	# fn abs(self) -> i32
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+
+	# fn pow(self, exp: u32) -> i32
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: i32) -> i32, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+
+	# fn min(self, other: i32) -> i32, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI32Type::INSTANCE
+
+class i64:
+	field MIN type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE default -9223372036854775808
+	field MAX type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE default 9223372036854775807
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 64
+
+	# fn abs(self) -> i64
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+
+	# fn pow(self, exp: u32) -> i64
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: i64) -> i64, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+
+	# fn min(self, other: i64) -> i64, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI64Type::INSTANCE
+
+class i128:
+	field MIN type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE default -170141183460469231731687303715884105728
+	field MAX type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE default 170141183460469231731687303715884105727
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 128
+
+	# fn abs(self) -> i128
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+
+	# fn pow(self, exp: u32) -> i128
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: i128) -> i128, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+
+	# fn min(self, other: i128) -> i128, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustI128Type::INSTANCE
+
+class isize:
+	field MIN type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE default -9223372036854775808
+	field MAX type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE default 9223372036854775807
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 64
+
+	# fn abs(self) -> isize
+	instance sealed method abs: it.unipr.libraries.numeric.Abs
+		type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+
+	# fn pow(self, exp: u32) -> isize
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: isize) -> isize, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+
+	# fn min(self, other: isize) -> isize, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.signed.RustIsizeType::INSTANCE
+
+class u8:
+	field MIN type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE default 0
+	field MAX type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE default 255
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 8
+
+	# fn pow(self, exp: u32) -> u8
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: u8) -> u8, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+
+	# fn min(self, other: u8) -> u8, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU8Type::INSTANCE
+
+class u16:
+	field MIN type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE default 0
+	field MAX type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE default 65535
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 16
+
+	# fn pow(self, exp: u32) -> u16
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: u16) -> u16, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+
+	# fn min(self, other: u16) -> u16, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU16Type::INSTANCE
+
+class u32:
+	field MIN type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 0
+	field MAX type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 4294967295
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 32
+
+	# fn pow(self, exp: u32) -> u32
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: u32) -> u32, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn min(self, other: u32) -> u32, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+class u64:
+	field MIN type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE default 0
+	field MAX type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE default 18446744073709551615
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 64
+
+	# fn pow(self, exp: u32) -> u64
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: u64) -> u64, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+
+	# fn min(self, other: u64) -> u64, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU64Type::INSTANCE
+
+class u128:
+	field MIN type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE default 0
+	field MAX type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE default 340282366920938463463374607431768211455
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 128
+
+	# fn pow(self, exp: u32) -> u128
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: u128) -> u128, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+
+	# fn min(self, other: u128) -> u128, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustU128Type::INSTANCE
+
+class usize:
+	field MIN type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE default 0
+	field MAX type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE default 18446744073709551615
+	field BITS type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE default 64
+
+	# fn pow(self, exp: u32) -> usize
+	instance sealed method pow: it.unipr.libraries.numeric.Pow
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+		param exp type it.unipr.cfg.type.numeric.integer.unsigned.RustU32Type::INSTANCE
+
+	# fn max(self, other: usize) -> usize, of Ord
+	instance sealed method max: it.unipr.libraries.cmp.Max
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+
+	# fn min(self, other: usize) -> usize, of Ord
+	instance sealed method min: it.unipr.libraries.cmp.Min
+		type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+		param self type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+		param other type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE

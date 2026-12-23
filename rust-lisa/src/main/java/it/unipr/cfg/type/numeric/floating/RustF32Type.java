@@ -16,7 +16,10 @@ import java.util.Set;
  */
 public class RustF32Type implements NumericType, RustType {
 
-	private static final RustF32Type INSTANCE = new RustF32Type();
+	/**
+	 * The unique instance of this type.
+	 */
+	public static final RustF32Type INSTANCE = new RustF32Type();
 
 	/**
 	 * Yields the singleton instance.

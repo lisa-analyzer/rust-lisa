@@ -102,6 +102,7 @@ import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unipr.cfg.utils.keeper.RustTupleAccessKeeper;
 import it.unipr.frontend.RustFrontend;
 import it.unipr.frontend.RustModule;
+import it.unipr.libraries.LibrarySpecificationProvider;
 import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
@@ -1316,10 +1317,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * {@code geometry::double} or {@code Point::new}). A path denoting no unit
 	 * of the crate denotes a module or a type outside it (e.g.,
 	 * {@code std::mem} in {@code std::mem::swap}, or {@code i32} in
-	 * {@code i32::MAX}), that is a unit not in the program, named after the
-	 * path (see {@link RustModule#externalPath(List)}): a call to one of its
-	 * functions is a call to code that is not in the program, and one of its
-	 * constants is an unknown value.
+	 * {@code i32::MAX}), named after the path (see
+	 * {@link RustModule#externalPath(List)}). If a library models it (e.g.,
+	 * {@code std::cmp}, or {@code i32}), it is the unit of the library (see
+	 * {@link LibrarySpecificationProvider}), whose functions are resolved as
+	 * the ones of the crate. Otherwise, it is a unit not in the program: a call
+	 * to one of its functions is a call to code that is not in the program, and
+	 * one of its constants is an unknown value.
 	 */
 	private Unit container(Path_parentContext ctx) {
 		if (ctx.ty_sum() != null)
@@ -1336,7 +1340,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			return container;
 		if (segments == null || segments.equals(List.of("Self")))
 			throw new IllegalAccessError("Unable to find unit: " + ctx.getText());
-		return new CodeUnit(locationOf(ctx, filePath), program, module.externalPath(segments));
+
+		String path = module.externalPath(segments);
+		Unit library = program.getUnit(path);
+		if (library == null)
+			library = LibrarySpecificationProvider.importUnit(program, path);
+		if (library != null)
+			// a module or a type modeled by a library (e.g., std::cmp, or i32)
+			return library;
+		return new CodeUnit(locationOf(ctx, filePath), program, path);
 	}
 
 	/**
@@ -3225,6 +3237,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			parameters.add(head);
 			parameters.addAll(right.getAccessParameter());
 
+			// the receiver might be a value of a primitive type with such a
+			// method (e.g., x.abs())
+			LibrarySpecificationProvider.importClassesWithMethod(program, right.getMethodName());
 			UnresolvedCall methodCall = new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.INSTANCE, "",
 					right.getMethodName(), RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE,
 					parameters.toArray(new Expression[0]));
@@ -3281,9 +3296,13 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			}
 
 			Expression[] parameters = right.getParameters().toArray(new Expression[0]);
-			if (receiverName != null)
+			if (receiverName != null) {
+				// a function imported from a module modeled by a library
+				// (e.g., max after use std::cmp::max;)
+				LibrarySpecificationProvider.importUnit(program, receiverName);
 				return new RustUnresolvedStaticCall(currentCfg, locationOf(ctx, filePath), receiverName, targetName,
 						RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE, parameters);
+			}
 			return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, null, targetName,
 					RustFrontend.EVALUATION_ORDER, callType(targetName), parameters);
 		}

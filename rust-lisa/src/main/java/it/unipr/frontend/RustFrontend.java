@@ -31,6 +31,7 @@ import it.unipr.cfg.type.primitive.RustStrType;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.frontend.visitor.RustCodeMemberVisitor;
 import it.unipr.frontend.visitor.RustTypeVisitor;
+import it.unipr.libraries.LibrarySpecificationProvider;
 import it.unipr.rust.antlr.RustBaseVisitor;
 import it.unipr.rust.antlr.RustLexer;
 import it.unipr.rust.antlr.RustParser;
@@ -185,6 +186,11 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		ClassUnit mainUnit = new ClassUnit(new SourceCodeLocation(filePath, 0, 0), program, filePath, false);
 		program.addUnit(mainUnit);
 		RustModule root = new RustModule(mainUnit, filePath, new File(filePath).getParent(), parse(filePath));
+
+		// the models of the code outside the crate (e.g., the methods of the
+		// primitive types, and the functions of the standard library), added
+		// to the program when the code refers to them
+		LibrarySpecificationProvider.load();
 
 		// the modules and the items they declare are known before visiting
 		// the items, so that an item can refer to one declared after it

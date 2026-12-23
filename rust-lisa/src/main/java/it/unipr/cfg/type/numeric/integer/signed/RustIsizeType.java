@@ -17,7 +17,10 @@ import java.util.Set;
  */
 public class RustIsizeType implements NumericType, RustType {
 
-	private static final RustIsizeType INSTANCE = new RustIsizeType();
+	/**
+	 * The unique instance of this type.
+	 */
+	public static final RustIsizeType INSTANCE = new RustIsizeType();
 
 	/**
 	 * Yields the singleton instance.
