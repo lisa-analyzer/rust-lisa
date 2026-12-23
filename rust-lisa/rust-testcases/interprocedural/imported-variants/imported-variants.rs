@@ -86,6 +86,6 @@ fn main() {
     let d = area(Circle(2)); // 6
     let e = length(Move { x: 1, y: 4 }); // 5
     let f = length(Quit); // 0
-    let g = pick(max(1, 2)); // 1 or 3 (0 too: no arm rules out Red or Blue)
+    let g = pick(max(1, 2)); // 1 or 3
     let h = user::get(); // 2
 }

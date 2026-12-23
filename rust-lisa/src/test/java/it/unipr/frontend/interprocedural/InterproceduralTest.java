@@ -87,6 +87,12 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testJoinedCopies() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/joined-copies", "joined-copies.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testAssociatedFunctions() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/associated-functions",
 				"associated-functions.rs");

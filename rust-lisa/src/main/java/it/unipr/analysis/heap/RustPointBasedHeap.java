@@ -12,6 +12,7 @@ import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.Identifier;
 import it.unive.lisa.symbolic.value.Variable;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import org.apache.commons.lang3.tuple.Pair;
@@ -26,7 +27,10 @@ import org.apache.commons.lang3.tuple.Pair;
  * field. A field holding a value in memory (e.g., the tuple {@code t.1} of
  * {@code t = (1, (2, 3))}) is read as the locations it points to, so that
  * assigning it to a variable copies the value (e.g., {@code let w = t.1;}), or
- * the reference it holds.
+ * the reference it holds. A value that is one of more values on the stack
+ * (e.g., {@code p} after {@code let mut p = P { v: 1 }; if k > 0 { p = P { v: 3
+ * }; }}) is copied as the lub of them (see
+ * {@link #assign(HeapEnvWithFields, Identifier, SymbolicExpression, ProgramPoint, SemanticOracle)}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -47,6 +51,20 @@ public class RustPointBasedHeap extends FieldSensitivePointBasedHeap {
 	/**
 	 * {@inheritDoc}<br>
 	 * <br>
+	 * A value assigned from more locations on the stack (e.g., {@code get(p)},
+	 * with {@code p} pointing to the values of both branches of {@code let mut
+	 * p = P { v: 1 }; if k > 0 { p = P { v: 3 }; }}) is copied as the lub of
+	 * them: LiSA copies each of them in the same clone (named after the
+	 * assigned identifier), replacing its fields with the ones of each location
+	 * in turn, so that only the ones of the last location are kept (e.g.,
+	 * {@code p.v} is {@code 1}, or {@code 3}, in {@code get}). Their
+	 * replacements are merged instead (see {@link #merge(List)}), so that the
+	 * clone holds the lub of the fields of the locations. Since the locations
+	 * copied are also the targets of the replacements, they hold the lub as
+	 * well: a loss of precision for the identifiers pointing to only some of
+	 * them (e.g., {@code x}, after copying {@code *r}, with {@code r} pointing
+	 * to {@code x} or to {@code y}).<br>
+	 * <br>
 	 * A field (or an element) assigned to a variable that holds a pointer
 	 * (e.g., {@code t.1}, holding the tuple of {@code t = (1, (2, 3))}) is
 	 * assigned as the locations it points to, as a variable holding a pointer
@@ -65,13 +83,19 @@ public class RustPointBasedHeap extends FieldSensitivePointBasedHeap {
 			throws SemanticException {
 		SymbolicExpression rhs = expression.removeTypingExpressions();
 		if (state.isBottom() || !(id instanceof Variable) || rhs instanceof Identifier
-				|| !rhs.mightNeedRewriting())
-			return super.assign(state, id, expression, pp, oracle);
+				|| !rhs.mightNeedRewriting()) {
+			Pair<HeapEnvWithFields, List<HeapReplacement>> assigned = super.assign(state, id, expression, pp,
+					oracle);
+			return Pair.of(assigned.getLeft(), merge(assigned.getRight()));
+		}
 
 		Pair<HeapEnvWithFields, List<HeapReplacement>> sss = smallStepSemantics(state, expression, pp, oracle);
 		ExpressionSet locations = rewrite(sss.getLeft(), rhs, pp, oracle);
-		if (locations.elements().stream().noneMatch(l -> holdsPointer(sss.getLeft(), l)))
-			return super.assign(state, id, expression, pp, oracle);
+		if (locations.elements().stream().noneMatch(l -> holdsPointer(sss.getLeft(), l))) {
+			Pair<HeapEnvWithFields, List<HeapReplacement>> assigned = super.assign(state, id, expression, pp,
+					oracle);
+			return Pair.of(assigned.getLeft(), merge(assigned.getRight()));
+		}
 
 		// each location is assigned as an identifier, that LiSA resolves to
 		// the locations it points to
@@ -84,7 +108,36 @@ public class RustPointBasedHeap extends FieldSensitivePointBasedHeap {
 			replacements.addAll(assigned.getRight());
 		}
 
-		return Pair.of(result, replacements);
+		return Pair.of(result, merge(replacements));
+	}
+
+	/**
+	 * Yields the given replacements of an assignment, where the ones replacing
+	 * the same identifier (e.g., a field of the clone of a value copied from
+	 * more locations, see
+	 * {@link #assign(HeapEnvWithFields, Identifier, SymbolicExpression, ProgramPoint, SemanticOracle)})
+	 * are merged into one, from all their sources to all their targets, in
+	 * place of the first one: applied in turn, the last one would overwrite the
+	 * identifier with its sources only. The replacements with no targets
+	 * (forgetting their sources) are kept as they are.
+	 */
+	private static List<HeapReplacement> merge(List<HeapReplacement> replacements) {
+		List<HeapReplacement> merged = new LinkedList<>();
+		for (HeapReplacement replacement : replacements) {
+			HeapReplacement same = replacement.getTargets().isEmpty() ? null
+					: merged.stream().filter(m -> !Collections.disjoint(m.getTargets(), replacement.getTargets()))
+							.findFirst().orElse(null);
+			if (same == null) {
+				HeapReplacement copy = new HeapReplacement();
+				replacement.getSources().forEach(copy::addSource);
+				replacement.getTargets().forEach(copy::addTarget);
+				merged.add(copy);
+			} else {
+				replacement.getSources().forEach(same::addSource);
+				replacement.getTargets().forEach(same::addTarget);
+			}
+		}
+		return merged;
 	}
 
 	/**

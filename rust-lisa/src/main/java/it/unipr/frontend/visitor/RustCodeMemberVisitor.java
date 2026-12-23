@@ -2541,12 +2541,15 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				} else if (isIrrefutable(lastGuard))
 					// the pattern matches any value: the arm is always taken
 					currentCfg.addEdge(new SequentialEdge(lastGuard, lastMiddle));
-				else {
-					// Otherwise, we just connect the node to the ending NoOp
-					// node
+				else
+					// Otherwise, the arm is taken when the other ones are not,
+					// as a match is exhaustive (the program compiles): the
+					// value matches its pattern (e.g., B in match c { A => 1,
+					// B => 2 }, where c is not refined to B on the false edge
+					// of A when it is A or B), also when it has a guard, as
+					// the arms with no guards before it match any value. The
+					// pattern still refines the value in the arm
 					currentCfg.addEdge(new TrueEdge(lastGuard, lastMiddle));
-					currentCfg.addEdge(new FalseEdge(lastGuard, ending));
-				}
 				// Connect all the end of the block to the noOp
 				for (Triple<Expression, Statement, Statement> arm : resolvedMatchArms)
 					currentCfg.addEdge(new SequentialEdge(arm.getRight(), ending));
