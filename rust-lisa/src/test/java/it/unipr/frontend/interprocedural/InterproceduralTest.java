@@ -222,6 +222,12 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testExternalNames() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/external-names", "external-names.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testUnknownReceivers() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/unknown-receivers",
 				"unknown-receivers.rs");

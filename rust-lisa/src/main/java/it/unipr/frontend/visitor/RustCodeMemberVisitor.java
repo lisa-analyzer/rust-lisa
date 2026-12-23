@@ -3209,7 +3209,17 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				if (function != null) {
 					receiverName = function.getLeft();
 					targetName = function.getRight();
-				}
+				} else
+					// a function the crate does not declare (e.g., drop of the
+					// prelude, an extern function, or a function imported by a
+					// glob import from outside the crate), or a value called
+					// (e.g., a function pointer): a call to code that is not in
+					// the program, qualified by no unit of the program (the
+					// empty qualifier is omitted when printing the call), not
+					// to a function of the crate with the same name
+					return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, "",
+							targetName, RustFrontend.EVALUATION_ORDER, callType(targetName),
+							right.getParameters().toArray(new Expression[0]));
 			}
 
 			Expression[] parameters = right.getParameters().toArray(new Expression[0]);

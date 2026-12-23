@@ -127,7 +127,8 @@ public class RustCallGraph extends RTACallGraph {
 			throws CallResolutionException {
 		if (call.getQualifier() != null && call.getProgram().getUnit(call.getQualifier()) == null
 				&& !call.getQualifier().equals(call.getProgram().getName()))
-			// a module or a type outside the crate
+			// a module or a type outside the crate, or no unit at all (the
+			// empty qualifier of a function the crate does not declare)
 			return;
 		super.resolveNonInstance(call, types, targets, natives, aliasing);
 	}

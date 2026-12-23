@@ -67,6 +67,12 @@ public class RustModule {
 	private final Set<String> lookingUp = new HashSet<>();
 
 	/**
+	 * The names of the functions being resolved in this module, that are not
+	 * resolved again while they are (see {@link #resolveFunction(String)}).
+	 */
+	private final Set<String> resolving = new HashSet<>();
+
+	/**
 	 * Builds the crate root.
 	 *
 	 * @param unit      the unit of the crate root, holding its functions
@@ -200,42 +206,57 @@ public class RustModule {
 	/**
 	 * Yields the qualifier and the name of the function called by its name in
 	 * this module, that is, a function declared in this module or imported by a
-	 * {@code use} declaration. Calls to the functions of the crate root are not
-	 * qualified (as they were before modules were supported), unless a module
-	 * declares a function with the same name.
+	 * {@code use} declaration, also through the ones of the module it is
+	 * imported from (e.g., {@code f} after {@code use m::f;}, where {@code m}
+	 * declares {@code pub use self::n::f;}). Calls to the functions of the
+	 * crate root are not qualified (as they were before modules were
+	 * supported), unless a module declares a function with the same name. A
+	 * name met again while it is being resolved in this module (e.g., through
+	 * the glob import {@code use super::*;} of a module whose parent imports
+	 * the module by {@code use m::*;}) denotes nothing more.
 	 *
 	 * @param name the name used in the call
 	 *
 	 * @return the qualifier and the name of the function, or {@code null} if
-	 *             the function is not declared in the crate (e.g., an extern
-	 *             function), unless it is imported from outside the crate: the
-	 *             qualifier is then the path of its module (e.g.,
-	 *             {@code std::mem} for {@code use std::mem::swap;}, see
-	 *             {@link #externalPath(List)})
+	 *             the function is not declared in the crate (e.g., {@code drop}
+	 *             of the prelude, an extern function, or a function imported by
+	 *             a glob import from outside the crate), unless it is imported
+	 *             from outside the crate by its name: the qualifier is then the
+	 *             path of its module (e.g., {@code std::mem} for
+	 *             {@code use std::mem::swap;}, see {@link #externalPath(List)})
 	 */
 	public Pair<String, String> resolveFunction(String name) {
 		if (functions.contains(name))
 			return Pair.of(qualifierOf(name), name);
 
-		List<String> imported = imports.get(name);
-		if (imported != null && imported.size() > 1) {
-			Object container = walk(imported.subList(0, imported.size() - 1), 0);
-			String target = imported.get(imported.size() - 1);
-			if (container instanceof RustModule && ((RustModule) container).functions.contains(target))
-				return Pair.of(((RustModule) container).qualifierOf(target), target);
-			if (container == null)
-				// a function outside the crate, that is not resolved by its
-				// name in the units of the crate
-				return Pair.of(externalPath(imported.subList(0, imported.size() - 1)), target);
-		}
+		if (!resolving.add(name))
+			return null;
+		try {
+			List<String> imported = imports.get(name);
+			if (imported != null && imported.size() > 1) {
+				Object container = walk(imported.subList(0, imported.size() - 1), 0);
+				String target = imported.get(imported.size() - 1);
+				if (container instanceof RustModule)
+					return ((RustModule) container).resolveFunction(target);
+				if (container == null)
+					// a function outside the crate, that is not resolved by its
+					// name in the units of the crate
+					return Pair.of(externalPath(imported.subList(0, imported.size() - 1)), target);
+			}
 
-		for (List<String> glob : globs) {
-			Object container = walk(glob, 0);
-			if (container instanceof RustModule && ((RustModule) container).functions.contains(name))
-				return Pair.of(((RustModule) container).qualifierOf(name), name);
-		}
+			for (List<String> glob : globs) {
+				Object container = walk(glob, 0);
+				if (container instanceof RustModule) {
+					Pair<String, String> function = ((RustModule) container).resolveFunction(name);
+					if (function != null)
+						return function;
+				}
+			}
 
-		return null;
+			return null;
+		} finally {
+			resolving.remove(name);
+		}
 	}
 
 	/**
