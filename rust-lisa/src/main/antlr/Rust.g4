@@ -566,6 +566,7 @@ ty
    | '&&' Lifetime? 'mut'? ty // meaning `& & ty`
    | '*' mut_or_const ty // pointer type
    | for_lifetime? 'unsafe'? extern_abi? 'fn' '(' variadic_param_list_names_optional? ')' rtype?
+   | 'dyn' bound // trait object (e.g., dyn Shape)
    | ty_path macro_tail?
    ;
 
@@ -1105,14 +1106,15 @@ assign_expr_no_struct
    ;
    // === Tokens
    
-   // `auto`, `default`, and 'union' are identifiers, but in certain places
+   // `auto`, `default`, `dyn` (in Rust 2015) and 'union' are identifiers, but in
    
-   // they're specially recognized as keywords.
+   // certain places they're specially recognized as keywords.
    
 ident
    : Ident
    | 'auto'
    | 'default'
+   | 'dyn'
    | 'union'
    ;
 

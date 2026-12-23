@@ -261,4 +261,23 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/glob-imports", "glob-imports.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testFunctionValues() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/function-values",
+				"function-values.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testImplTrait() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/impl-trait", "impl-trait.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testTraitObjects() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/trait-objects", "trait-objects.rs");
+		perform(conf);
+	}
 }

@@ -356,6 +356,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		CodeMemberDescriptor descriptor = new CodeMemberDescriptor(location, unit, false, INITIALIZER,
 				RustUnitType.getInstance(), new Parameter[0]);
 		currentCfg = new RustCFG(descriptor, false);
+		variables = new LocalVariableTracker(currentCfg, descriptor);
 
 		List<Statement> statements = new ArrayList<>();
 		for (Pair<CodeLocation, Unit> module : modules)
@@ -975,7 +976,10 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Type visitParam_ty(Param_tyContext ctx) {
-		// TODO skipping second production
+		if (ctx.ty_sum() == null)
+			// a type implementing a trait (e.g., impl Shape or impl Fn(i32)
+			// -> i32), as a type parameter: any type
+			return Untyped.INSTANCE;
 		return new RustTypeVisitor(module, unit).visitTy_sum(ctx.ty_sum());
 	}
 
@@ -2920,10 +2924,17 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	@Override
 	public Expression visitPrim_expr_no_struct(Prim_expr_no_structContext ctx) {
 		// TODO remaining production to parse:
-		// | 'move'? closure_params closure_tail
 		// | blocky_expr
 		// | 'break' lifetime_or_expr?
 		// | 'continue' Lifetime?
+
+		if (ctx.closure_params() != null)
+			// a closure (e.g., |k| k + 1) is not supported: it is not an
+			// unknown value, as calling it may write the variables it
+			// captures (e.g., c in || c += 1), while a call to code that is
+			// not in the program writes none
+			throw new UnsupportedOperationException(
+					"Closures are not supported: " + ctx.getText() + " at " + locationOf(ctx, filePath));
 
 		if (ctx.getChild(0).getText().equals("(")) {
 			// TODO Ignoring expr_inner_attrs? part
@@ -3237,6 +3248,14 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					: null);
 			String targetName = (head instanceof AccessGlobal ? ((AccessGlobal) head).getTarget().getName()
 					: head.toString());
+			if (head instanceof RustVariableRef && variables.hasVariable(((RustVariableRef) head).getName()))
+				// the value of a local variable called (e.g., f(x) in fn
+				// apply<F: Fn(i32) -> i32>(f: F, x: i32), or a function
+				// pointer), that shadows the functions with its name: a call
+				// to code that is not in the program (see below)
+				return new UnresolvedCall(currentCfg, locationOf(ctx, filePath), CallType.STATIC, "",
+						((RustVariableRef) head).getName(), RustFrontend.EVALUATION_ORDER, Untyped.INSTANCE,
+						right.getParameters().toArray(new Expression[0]));
 			if (!(head instanceof AccessGlobal) && localFunctions.containsKey(targetName)) {
 				// a function declared in a block enclosing the call
 				receiverName = module.getUnit().getName();

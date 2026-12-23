@@ -37,6 +37,7 @@ import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.frontend.RustFrontendUtilities;
 import it.unipr.frontend.RustModule;
 import it.unipr.rust.antlr.RustBaseVisitor;
+import it.unipr.rust.antlr.RustParser.BoundContext;
 import it.unipr.rust.antlr.RustParser.Enum_field_declContext;
 import it.unipr.rust.antlr.RustParser.Enum_field_decl_listContext;
 import it.unipr.rust.antlr.RustParser.Enum_tuple_fieldContext;
@@ -50,6 +51,7 @@ import it.unipr.rust.antlr.RustParser.Field_decl_listContext;
 import it.unipr.rust.antlr.RustParser.Fn_rtypeContext;
 import it.unipr.rust.antlr.RustParser.IdentContext;
 import it.unipr.rust.antlr.RustParser.Impl_whatContext;
+import it.unipr.rust.antlr.RustParser.Prim_boundContext;
 import it.unipr.rust.antlr.RustParser.RtypeContext;
 import it.unipr.rust.antlr.RustParser.Struct_tailContext;
 import it.unipr.rust.antlr.RustParser.TyContext;
@@ -164,9 +166,36 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 			RustPointerType pointer = new RustPointerType(visitTy(ctx.ty()), mutable);
 			return RustPointerType.lookup(pointer);
 
-		default: // TODO skipping the other productions
-			return null;
+		case "dyn":
+			return traitObject(ctx.bound());
+
+		default:
+			// a function pointer type (e.g., fn(i32) -> i32), whose values
+			// (the functions) are not modeled: any type, as the types outside
+			// the crate
+			return Untyped.INSTANCE;
 		}
+	}
+
+	/**
+	 * Yields the type of a trait object with the given bounds (e.g.,
+	 * {@code dyn Shape} or {@code dyn Shape + Send}), that is the one of the
+	 * trait written with no {@code dyn} (e.g., {@code Shape} in {@code &Shape},
+	 * in Rust 2015): the trait of the crate among the bounds, standing for any
+	 * type implementing it, as the other ones are auto traits (e.g.,
+	 * {@code Send}) or lifetimes, or any type if there is none (e.g.,
+	 * {@code dyn Fn(i32) -> i32} or {@code dyn std::error::Error}).
+	 */
+	private Type traitObject(BoundContext bound) {
+		for (BoundContext b = bound; b != null; b = b.bound()) {
+			Prim_boundContext prim = b.prim_bound();
+			if (prim.ty_path() != null) {
+				Type type = visitTy_path(prim.ty_path());
+				if (type instanceof RustTraitType)
+					return type;
+			}
+		}
+		return Untyped.INSTANCE;
 	}
 
 	private Integer getConstantValue(ExprContext expr) {
@@ -249,8 +278,10 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Type visitTy_path_tail(Ty_path_tailContext ctx) {
-		// TODO: we are currently handling just the production
-		// ty_path_segment_no_super
+		if (ctx.ty_path_segment_no_super() == null)
+			// a trait of closures and functions (e.g., Fn(i32) -> i32 in
+			// &Fn(i32) -> i32), whose values are not modeled: any type
+			return Untyped.INSTANCE;
 		return visitTy_path_segment_no_super(ctx.ty_path_segment_no_super());
 	}
 
@@ -377,9 +408,13 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 
 	@Override
 	public Type visitFn_rtype(Fn_rtypeContext ctx) {
-		// TODO Ignoring "impl" and "!" types
+		// TODO Ignoring "!" types
 		if (ctx.ty() != null)
 			return visitTy(ctx.ty());
+		if (ctx.bound() != null)
+			// a type implementing a trait (e.g., impl Shape), as a type
+			// parameter: any type
+			return Untyped.INSTANCE;
 
 		return RustUnitType.getInstance();
 	}
