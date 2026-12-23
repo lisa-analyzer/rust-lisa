@@ -191,6 +191,12 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testConstantsOrder() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/constants-order", "constants-order.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testNestedFunctions() {
 		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/nested-functions",
 				"nested-functions.rs");

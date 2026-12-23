@@ -142,11 +142,13 @@ import it.unive.lisa.program.cfg.statement.literal.NullLiteral;
 import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
+import it.unive.lisa.util.datastructures.graph.GraphVisitor;
 import it.unive.lisa.util.frontend.ControlFlowTracker;
 import it.unive.lisa.util.frontend.LocalVariableTracker;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -376,6 +378,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 					new AccessGlobal(currentCfg, declared, unit, global.getRight()),
 					global.getRight().getStaticType(), visitExpr(init)));
 		}
+		statements = inDependencyOrder(statements);
 		statements.add(new Ret(currentCfg, location));
 
 		Statement last = null;
@@ -388,6 +391,79 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			last = statement;
 		}
 		return currentCfg;
+	}
+
+	/**
+	 * Yields the given statements of an initializer (calls to the initializers
+	 * of modules, types and traits, and assignments of constants and statics)
+	 * in an order where each one follows the ones assigning the constants and
+	 * the statics it reads (e.g., {@code const D: i32 = E + 1;} after
+	 * {@code const E: i32 = f(4);}, or a call to the initializer of a module
+	 * after the assignment of a constant of this module read by one of the
+	 * module), as Rust evaluates them regardless of the order of their
+	 * declarations. Statements that do not depend on each other keep their
+	 * order. The ones depending on each other (e.g., a module reading a
+	 * constant of this one that reads a constant of the module) keep it as
+	 * well: one of them reads a constant that is not set yet, that is an
+	 * unknown value.
+	 */
+	private List<Statement> inDependencyOrder(List<Statement> statements) {
+		List<Set<Global>> assigned = new ArrayList<>();
+		List<Set<Global>> read = new ArrayList<>();
+		for (Statement statement : statements) {
+			Set<Global> a = new HashSet<>(), r = new HashSet<>();
+			globalsOf(statement, a, r, new HashSet<>());
+			assigned.add(a);
+			read.add(r);
+		}
+
+		List<Statement> ordered = new ArrayList<>();
+		List<Integer> remaining = new ArrayList<>();
+		for (int i = 0; i < statements.size(); i++)
+			remaining.add(i);
+		while (!remaining.isEmpty()) {
+			// the first statement reading nothing that the remaining ones
+			// assign, or the first one if they all do
+			int next = remaining.get(0);
+			for (int i : remaining)
+				if (remaining.stream().noneMatch(j -> j != i && !Collections.disjoint(read.get(i), assigned.get(j)))) {
+					next = i;
+					break;
+				}
+			ordered.add(statements.get(next));
+			remaining.remove(Integer.valueOf(next));
+		}
+		return ordered;
+	}
+
+	/**
+	 * Collects the constants and the statics assigned and read by the given
+	 * statement of an initializer, and by the initializers it calls.
+	 */
+	private void globalsOf(Statement statement, Set<Global> assigned, Set<Global> read, Set<Unit> visited) {
+		if (statement instanceof UnresolvedCall && ((UnresolvedCall) statement).getTargetName().equals(INITIALIZER)) {
+			Unit callee = program.getUnit(((UnresolvedCall) statement).getQualifier());
+			if (callee != null && visited.add(callee))
+				for (CodeMember member : callee.getCodeMembersByName(INITIALIZER))
+					if (member instanceof CFG)
+						for (Statement node : ((CFG) member).getNodes())
+							globalsOf(node, assigned, read, visited);
+			return;
+		}
+
+		Statement reading = statement;
+		if (statement instanceof RustAssignment && ((RustAssignment) statement).getLeft() instanceof AccessGlobal) {
+			assigned.add(((AccessGlobal) ((RustAssignment) statement).getLeft()).getTarget());
+			reading = ((RustAssignment) statement).getRight();
+		}
+		reading.accept(new GraphVisitor<CFG, Statement, Edge, Set<Global>>() {
+			@Override
+			public boolean visit(Set<Global> tool, CFG graph, Statement node) {
+				if (node instanceof AccessGlobal)
+					tool.add(((AccessGlobal) node).getTarget());
+				return true;
+			}
+		}, read);
 	}
 
 	@Override
