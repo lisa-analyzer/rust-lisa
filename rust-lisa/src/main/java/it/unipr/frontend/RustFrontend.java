@@ -87,9 +87,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
 import org.apache.commons.lang3.tuple.Pair;
 
 /**
@@ -201,11 +204,42 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		return program;
 	}
 
+	/**
+	 * Parses the given file. The syntax errors found in it (e.g., syntax that
+	 * is not supported) are all reported, by stopping once the file is parsed,
+	 * instead of building the code that ANTLR recovers from them (e.g.,
+	 * {@code let x = 5;} for {@code let x = 5 6;}).
+	 * 
+	 * @param file the path of the file
+	 * 
+	 * @return the body of the module of the file
+	 * 
+	 * @throws IOException                   if the file cannot be read
+	 * @throws UnsupportedOperationException if the file has syntax errors
+	 */
 	private static Mod_bodyContext parse(String file) throws IOException {
 		try (InputStream is = new FileInputStream(file)) {
+			List<String> errors = new ArrayList<>();
+			BaseErrorListener listener = new BaseErrorListener() {
+				@Override
+				public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
+						int charPositionInLine, String msg, RecognitionException e) {
+					errors.add(new SourceCodeLocation(file, line, charPositionInLine) + ": " + msg);
+				}
+			};
+
 			RustLexer lexer = new RustLexer(CharStreams.fromStream(is, StandardCharsets.UTF_8));
+			lexer.removeErrorListeners();
+			lexer.addErrorListener(listener);
 			RustParser parser = new RustParser(new CommonTokenStream(lexer));
-			return parser.crate().mod_body();
+			parser.removeErrorListeners();
+			parser.addErrorListener(listener);
+			Mod_bodyContext body = parser.crate().mod_body();
+
+			if (!errors.isEmpty())
+				throw new UnsupportedOperationException("Syntax errors (syntax that is not supported, or code "
+						+ "that is not Rust):\n" + String.join("\n", errors));
+			return body;
 		}
 	}
 
