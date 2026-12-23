@@ -23,7 +23,10 @@ import java.util.Set;
  * reference, up to {@value #MAX_DEPTH} times. Raw pointers are not dereferenced
  * automatically. A method that references have as well is not called through
  * this (e.g., {@code r.max(s)}, with {@code r, s: &i32}, is the {@code max} of
- * {@code &i32}, yielding one of the two references).
+ * {@code &i32}, yielding one of the two references). The operand of the unary
+ * minus is dereferenced in the same way (e.g., {@code -r}, with
+ * {@code r: &i32}, is {@code -*r}), as Rust implements {@code Neg} for the
+ * references to the numbers.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */

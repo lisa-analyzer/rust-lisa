@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression.binary.numeric;
 
+import it.unipr.libraries.AutoDeref;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -13,12 +14,21 @@ import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.UnaryExpression;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.value.PushAny;
 import it.unive.lisa.symbolic.value.operator.unary.NumericNegation;
 import it.unive.lisa.type.Type;
-import it.unive.lisa.type.Untyped;
 
 /**
- * Rust unary minus expression (e.g., -x).
+ * Rust unary minus expression (e.g., -x). The opposite of a number has its type
+ * (e.g., {@code -x} is an {@code i64} when {@code x} is, and {@code -8} an
+ * integer literal whose type is not inferred, as {@code 8}), and so has the
+ * opposite of a reference to a number (e.g., {@code -r}, with {@code r: &i32},
+ * is an {@code i32}), that is the opposite of the number it refers to, as
+ * {@code -*r} (see {@link AutoDeref}). The opposite of a value of any other
+ * type (e.g., a struct implementing {@code Neg}) is an unknown value, as
+ * operator overloading is not modeled. As for the other integer operations, the
+ * overflows (e.g., {@code -i32::MIN}) are not modeled: the integers are
+ * unbounded.
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
@@ -34,9 +44,7 @@ public class RustMinusExpression extends UnaryExpression {
 	 */
 	public RustMinusExpression(CFG cfg, CodeLocation location,
 			Expression expr) {
-		// TODO: need to change type of this expression
-		// once we have modeled Rust types
-		super(cfg, location, "-", Untyped.INSTANCE, expr);
+		super(cfg, location, "-", AutoDeref.numericType(expr.getStaticType()), expr);
 	}
 
 	@Override
@@ -47,17 +55,21 @@ public class RustMinusExpression extends UnaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
-
+		AnalysisState<A> values = AutoDeref.values(analysis, state, expr, this);
 		AnalysisState<A> result = state.bottomExecution();
-
-		for (Type type : analysis.getRuntimeTypesOf(state, expr, this))
-			if (type.isNumericType())
-				result = result
-						.lub(analysis.smallStepSemantics(state,
-								new it.unive.lisa.symbolic.value.UnaryExpression(getStaticType(),
-										expr, NumericNegation.INSTANCE, getLocation()),
-								this));
-
+		for (SymbolicExpression value : values.getExecutionExpressions())
+			for (Type type : analysis.getRuntimeTypesOf(values, value, this))
+				if (type.isNumericType())
+					// the opposite has the type of the number, as the result
+					// of the binary operations
+					result = result.lub(analysis.smallStepSemantics(values,
+							new it.unive.lisa.symbolic.value.UnaryExpression(type, value, NumericNegation.INSTANCE,
+									getLocation()),
+							this));
+				else
+					// not a number: an unknown value
+					result = result.lub(analysis.smallStepSemantics(values,
+							new PushAny(getStaticType(), getLocation()), this));
 		return result;
 	}
 

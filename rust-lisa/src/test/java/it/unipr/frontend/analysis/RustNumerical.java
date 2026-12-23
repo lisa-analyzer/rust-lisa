@@ -13,4 +13,10 @@ public class RustNumerical extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testNegation() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/negation", "negation.rs");
+		perform(conf);
+	}
+
 }

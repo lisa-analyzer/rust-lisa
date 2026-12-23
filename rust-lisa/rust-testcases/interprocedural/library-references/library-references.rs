@@ -35,6 +35,10 @@ fn main() {
     let p = P { v: -6 };
     let f = (&p.v).abs(); // 6
 
+    // a reference to a temporary holding a negative literal
+    let t: &i32 = &-8;
+    let h = t.abs(); // 8
+
     // the max of &i32, yielding one of the two references
     let z = -3;
     let s = &z;
