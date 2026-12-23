@@ -55,7 +55,7 @@ public class RustMinusExpression extends UnaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
-		AnalysisState<A> values = AutoDeref.values(analysis, state, expr, this);
+		AnalysisState<A> values = AutoDeref.operandValues(analysis, state, expr, this);
 		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression value : values.getExecutionExpressions())
 			for (Type type : analysis.getRuntimeTypesOf(values, value, this))

@@ -33,6 +33,13 @@ public class RustReferences extends RustLiSATestExecutor {
 	}
 
 	@Test
+	public void testReferencesOperators() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/references-operators",
+				"references-operators.rs");
+		perform(conf);
+	}
+
+	@Test
 	public void testRawPointers() {
 		TestConfiguration conf = TestHelpers.analysis("analysis/raw-pointers", "raw-pointers.rs");
 		perform(conf);

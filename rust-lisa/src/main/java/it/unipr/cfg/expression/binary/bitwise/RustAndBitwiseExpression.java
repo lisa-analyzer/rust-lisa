@@ -3,6 +3,7 @@ package it.unipr.cfg.expression.binary.bitwise;
 import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
+import it.unipr.libraries.AutoDeref;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -51,6 +52,20 @@ public class RustAndBitwiseExpression extends BinaryExpression {
 			StatementStore<A> expressions)
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
+		// the operands might be references (e.g., r + 1, with r: &i32)
+		return AutoDeref.onValues(analysis, state, left, right, this,
+				(values, leftValue, rightValue) -> onValues(analysis, values, leftValue, rightValue));
+	}
+
+	/**
+	 * Yields the result of this operator on the given values of its operands.
+	 */
+	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> onValues(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			SymbolicExpression left,
+			SymbolicExpression right)
+			throws SemanticException {
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))

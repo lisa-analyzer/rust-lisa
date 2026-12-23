@@ -9,6 +9,7 @@ import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.heap.HeapDereference;
+import it.unive.lisa.symbolic.value.PushAny;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import java.util.HashSet;
@@ -23,10 +24,18 @@ import java.util.Set;
  * reference, up to {@value #MAX_DEPTH} times. Raw pointers are not dereferenced
  * automatically. A method that references have as well is not called through
  * this (e.g., {@code r.max(s)}, with {@code r, s: &i32}, is the {@code max} of
- * {@code &i32}, yielding one of the two references). The operand of the unary
- * minus is dereferenced in the same way (e.g., {@code -r}, with
- * {@code r: &i32}, is {@code -*r}), as Rust implements {@code Neg} for the
- * references to the numbers.
+ * {@code &i32}, yielding one of the two references).
+ * <p>
+ * The operands of the operators are dereferenced in the same way, while they
+ * are references to numbers, booleans, characters or values of unknown type
+ * (see {@link #operandValues}): Rust implements the arithmetic, bitwise and
+ * logical operators for the references to the numbers and to the booleans,
+ * yielding the result on the values they refer to (e.g., {@code r + 1}, with
+ * {@code r: &i32}, is {@code *r + 1}, {@code -r} is {@code -*r}, and
+ * {@code !b}, with {@code b: &bool}, is {@code !*b}), and compares two
+ * references by the values they refer to (e.g., {@code r < &3} is
+ * {@code *r < 3}). The other references (e.g., a string literal, that is a
+ * {@code &str}) are operands as they are.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -46,8 +55,8 @@ public final class AutoDeref {
 	/**
 	 * Yields the given state, whose computed expressions are the values of the
 	 * given receiver, reached by following its references (e.g., the integer
-	 * referenced by {@code r} in {@code r.abs()}), or the receiver itself for
-	 * the types of the receiver that are not references.
+	 * referenced by {@code r} in {@code r.abs()}), or the receiver itself if it
+	 * might not be a reference (e.g., if it is an unknown value).
 	 *
 	 * @param <A>      the kind of abstract lattice of the analysis
 	 * @param <D>      the kind of abstract domain of the analysis
@@ -66,7 +75,95 @@ public final class AutoDeref {
 			SymbolicExpression receiver,
 			ProgramPoint pp)
 			throws SemanticException {
-		return values(analysis, state, receiver, pp, MAX_DEPTH);
+		return values(analysis, state, receiver, pp, MAX_DEPTH, false);
+	}
+
+	/**
+	 * Yields the given state, whose computed expressions are the values of the
+	 * given operand of an operator, reached by following its references to
+	 * numbers, booleans, characters or values of unknown type (e.g., the
+	 * integer referenced by {@code r} in {@code r + 1}), or the operand itself
+	 * if it might not be such a reference (e.g., if it is an unknown value).
+	 *
+	 * @param <A>      the kind of abstract lattice of the analysis
+	 * @param <D>      the kind of abstract domain of the analysis
+	 * @param analysis the analysis
+	 * @param state    the state where the operand is evaluated
+	 * @param operand  the operand
+	 * @param pp       the program point of the operator
+	 *
+	 * @return the state computing the values of the operand
+	 *
+	 * @throws SemanticException if the dereference fails
+	 */
+	public static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> operandValues(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			SymbolicExpression operand,
+			ProgramPoint pp)
+			throws SemanticException {
+		return values(analysis, state, operand, pp, MAX_DEPTH, true);
+	}
+
+	/**
+	 * The semantics of a binary operator on the values of its operands.
+	 *
+	 * @param <A> the kind of abstract lattice of the analysis
+	 */
+	@FunctionalInterface
+	public interface BinarySemantics<A extends AbstractLattice<A>> {
+
+		/**
+		 * Yields the result of the operator on the given values.
+		 *
+		 * @param state the state where the operator is evaluated
+		 * @param left  the value of the left-hand side
+		 * @param right the value of the right-hand side
+		 *
+		 * @return the state computing the result
+		 *
+		 * @throws SemanticException if the semantics fails
+		 */
+		AnalysisState<A> apply(
+				AnalysisState<A> state,
+				SymbolicExpression left,
+				SymbolicExpression right)
+				throws SemanticException;
+	}
+
+	/**
+	 * Yields the lub of the results of a binary operator on all the values of
+	 * its operands (see {@link #operandValues}).
+	 *
+	 * @param <A>       the kind of abstract lattice of the analysis
+	 * @param <D>       the kind of abstract domain of the analysis
+	 * @param analysis  the analysis
+	 * @param state     the state where the operator is evaluated
+	 * @param left      the left-hand side
+	 * @param right     the right-hand side
+	 * @param pp        the program point of the operator
+	 * @param semantics the semantics of the operator on the values
+	 *
+	 * @return the state computing the result
+	 *
+	 * @throws SemanticException if the dereference or the semantics fails
+	 */
+	public static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> onValues(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			SymbolicExpression left,
+			SymbolicExpression right,
+			ProgramPoint pp,
+			BinarySemantics<A> semantics)
+			throws SemanticException {
+		AnalysisState<A> result = state.bottomExecution();
+		AnalysisState<A> lefts = operandValues(analysis, state, left, pp);
+		for (SymbolicExpression leftValue : lefts.getExecutionExpressions()) {
+			AnalysisState<A> rights = operandValues(analysis, lefts, right, pp);
+			for (SymbolicExpression rightValue : rights.getExecutionExpressions())
+				result = result.lub(semantics.apply(rights, leftValue, rightValue));
+		}
+		return result;
 	}
 
 	/**
@@ -79,10 +176,39 @@ public final class AutoDeref {
 	 * @return the numeric type, or {@link Untyped}
 	 */
 	public static Type numericType(Type receiver) {
-		Type type = receiver;
-		for (int i = 0; i < MAX_DEPTH && type.isPointerType() && !(type instanceof RustPointerType); i++)
-			type = type.asPointerType().getInnerType();
+		Type type = referencedType(receiver);
 		return type.isNumericType() ? type : Untyped.INSTANCE;
+	}
+
+	/**
+	 * Yields the type of the values reached by following the references of a
+	 * value of the given static type (e.g., {@code bool} for {@code &&bool}),
+	 * or the type itself if it is not a reference (raw pointers are not
+	 * followed).
+	 *
+	 * @param type the static type of the value
+	 *
+	 * @return the type of the referenced values
+	 */
+	public static Type referencedType(Type type) {
+		Type target = type;
+		for (int i = 0; i < MAX_DEPTH && target.isPointerType() && !(target instanceof RustPointerType); i++)
+			target = target.asPointerType().getInnerType();
+		return target;
+	}
+
+	/**
+	 * Yields whether a value of the given type is dereferenced: a reference
+	 * (not a raw pointer), to a scalar or to a value of unknown type if
+	 * {@code scalars} holds.
+	 */
+	private static boolean followed(Type type, boolean scalars) {
+		if (!type.isPointerType() || type instanceof RustPointerType)
+			return false;
+		if (!scalars)
+			return true;
+		Type target = referencedType(type);
+		return target.isNumericType() || target.isBooleanType() || target.isCharacterType() || target.isUntyped();
 	}
 
 	private static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> values(
@@ -90,28 +216,34 @@ public final class AutoDeref {
 			AnalysisState<A> state,
 			SymbolicExpression receiver,
 			ProgramPoint pp,
-			int depth)
+			int depth,
+			boolean scalars)
 			throws SemanticException {
-		Set<Type> inner = new HashSet<>();
-		boolean other = false;
-		for (Type type : analysis.getRuntimeTypesOf(state, receiver, pp))
-			if (depth > 0 && type.isPointerType() && !(type instanceof RustPointerType))
-				inner.add(type.asPointerType().getInnerType());
-			else
-				other = true;
+		Set<Type> types = analysis.getRuntimeTypesOf(state, receiver, pp);
+		if (depth < MAX_DEPTH && types.isEmpty())
+			// a location that the state does not track (e.g., the temporary
+			// of the inner reference of &&6, that the heap might have
+			// collected, as it is reachable only from another temporary): an
+			// unknown value
+			return state.withExecutionExpression(new PushAny(Untyped.INSTANCE, pp.getLocation()));
 
+		// a value is dereferenced only if all its types are references to
+		// follow: a Rust value has a single type, so a value that might be
+		// also of other types is an unknown one (e.g., the variable of a for
+		// loop over a range), whose value is not refined by dereferencing it
+		if (depth == 0 || types.isEmpty() || !types.stream().allMatch(type -> followed(type, scalars)))
+			return state.withExecutionExpression(receiver);
+
+		Set<Type> inner = new HashSet<>();
+		for (Type type : types)
+			inner.add(type.asPointerType().getInnerType());
+		// a single dereference for all the references the receiver might be
+		HeapDereference deref = new HeapDereference(inner.size() == 1 ? inner.iterator().next() : Untyped.INSTANCE,
+				receiver, pp.getLocation());
+		AnalysisState<A> sem = analysis.smallStepSemantics(state, deref, pp);
 		AnalysisState<A> result = state.bottomExecution();
-		if (other)
-			result = result.lub(state.withExecutionExpression(receiver));
-		if (!inner.isEmpty()) {
-			// a single dereference for all the references the receiver might
-			// be (e.g., all the ones of an unknown value)
-			HeapDereference deref = new HeapDereference(inner.size() == 1 ? inner.iterator().next()
-					: Untyped.INSTANCE, receiver, pp.getLocation());
-			AnalysisState<A> sem = analysis.smallStepSemantics(state, deref, pp);
-			for (SymbolicExpression location : analysis.rewrite(sem, deref, pp))
-				result = result.lub(values(analysis, sem, location, pp, depth - 1));
-		}
+		for (SymbolicExpression location : analysis.rewrite(sem, deref, pp))
+			result = result.lub(values(analysis, sem, location, pp, depth - 1, scalars));
 		return result;
 	}
 }
