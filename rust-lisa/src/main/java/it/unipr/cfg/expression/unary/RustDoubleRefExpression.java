@@ -27,18 +27,26 @@ public class RustDoubleRefExpression extends UnaryExpression {
 	private final boolean mutable;
 
 	/**
+	 * The location of the {@code &&} of this expression, where the temporary
+	 * location of the inner reference is.
+	 */
+	private final CodeLocation operator;
+
+	/**
 	 * Builds the unary double ref expression.
 	 * 
 	 * @param cfg      the {@link CFG} where this expression lies
 	 * @param location the location where this expression is defined
+	 * @param operator the location of the {@code &&} of this expression
 	 * @param expr     the inner expression
 	 * @param mutable  the mutability of the inner reference
 	 */
-	public RustDoubleRefExpression(CFG cfg, CodeLocation location,
+	public RustDoubleRefExpression(CFG cfg, CodeLocation location, CodeLocation operator,
 			Expression expr, boolean mutable) {
 		super(cfg, location, "&&", new RustReferenceType(new RustReferenceType(Untyped.INSTANCE, mutable), false),
 				expr);
 		this.mutable = mutable;
+		this.operator = operator;
 	}
 
 	@Override
@@ -50,12 +58,16 @@ public class RustDoubleRefExpression extends UnaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 		// &&x is &(&x): the inner reference is stored in a temporary location
-		// (built at the location of the operand, as the outer reference
-		// might need its own one), which the outer reference points to
-		AnalysisState<A> inner = RustRefExpression.reference(analysis, state, expr, mutable, getSubExpression());
+		// at the &&, which the outer reference points to, while the temporary
+		// location of a value that is not in memory (e.g., 5 in &&5) is at the
+		// operand (as this expression ends at the same token as the operand,
+		// the two have the same location)
+		Expression operand = getSubExpression();
+		AnalysisState<A> inner = RustRefExpression.reference(analysis, state, expr, mutable, operand,
+				operand.getLocation());
 		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression reference : inner.getExecutionExpressions())
-			result = result.lub(RustRefExpression.reference(analysis, inner, reference, false, this));
+			result = result.lub(RustRefExpression.reference(analysis, inner, reference, false, this, operator));
 		return result;
 	}
 

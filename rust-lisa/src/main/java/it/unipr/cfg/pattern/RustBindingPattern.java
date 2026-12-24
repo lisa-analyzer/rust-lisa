@@ -95,7 +95,8 @@ public class RustBindingPattern extends RustPattern {
 			throws SemanticException {
 		AnalysisState<A> bound;
 		if (byReference) {
-			AnalysisState<A> references = RustRefExpression.reference(analysis, state, value, mutable, pp);
+			AnalysisState<A> references = RustRefExpression.reference(analysis, state, value, mutable, pp,
+					pp.getLocation());
 			bound = state.bottomExecution();
 			for (SymbolicExpression reference : references.getExecutionExpressions())
 				bound = bound.lub(bind(references, reference, analysis, pp));

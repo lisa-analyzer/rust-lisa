@@ -40,16 +40,26 @@ public class RustRefExpression extends UnaryExpression {
 	private final boolean mutable;
 
 	/**
+	 * The location of the {@code &} of this expression, where the temporary
+	 * location of a value that is not in memory is (e.g., the one of {@code 5}
+	 * in {@code &5}).
+	 */
+	private final CodeLocation operator;
+
+	/**
 	 * Builds the unary ref expression.
 	 * 
 	 * @param cfg      the {@link CFG} where this expression lies
 	 * @param location the location where this expression is defined
+	 * @param operator the location of the {@code &} of this expression
 	 * @param expr     the inner expression
 	 * @param mutable  the mutability of the reference
 	 */
-	public RustRefExpression(CFG cfg, CodeLocation location, Expression expr, boolean mutable) {
+	public RustRefExpression(CFG cfg, CodeLocation location, CodeLocation operator, Expression expr,
+			boolean mutable) {
 		super(cfg, location, "&", Untyped.INSTANCE, expr);
 		this.mutable = mutable;
+		this.operator = operator;
 	}
 
 	@Override
@@ -59,22 +69,28 @@ public class RustRefExpression extends UnaryExpression {
 			SymbolicExpression expr,
 			StatementStore<A> expressions)
 			throws SemanticException {
-		return reference(interprocedural.getAnalysis(), state, expr, mutable, this);
+		return reference(interprocedural.getAnalysis(), state, expr, mutable, this, operator);
 	}
 
 	/**
 	 * Yields the references to a value (e.g., {@code &x}, {@code &mut t.0}, or
 	 * a variable bound by {@code ref} in a pattern).
 	 *
-	 * @param <A>      the kind of {@link AbstractLattice} produced by the
-	 *                     domain {@code D}
-	 * @param <D>      the kind of {@link AbstractDomain} to run during the
-	 *                     analysis
-	 * @param analysis the analysis
-	 * @param state    the state where the value has been computed
-	 * @param expr     the value
-	 * @param mutable  whether the references are mutable
-	 * @param pp       the program point where the references are built
+	 * @param <A>               the kind of {@link AbstractLattice} produced by
+	 *                              the domain {@code D}
+	 * @param <D>               the kind of {@link AbstractDomain} to run during
+	 *                              the analysis
+	 * @param analysis          the analysis
+	 * @param state             the state where the value has been computed
+	 * @param expr              the value
+	 * @param mutable           whether the references are mutable
+	 * @param pp                the program point where the references are built
+	 * @param temporaryLocation the location of the temporary location of a
+	 *                              value that is not in memory (e.g., the
+	 *                              {@code &} of {@code &5}), distinct from the
+	 *                              ones of the other references built by the
+	 *                              same expression (e.g., the inner one of
+	 *                              {@code &&5})
 	 *
 	 * @return the state whose execution expressions are the references
 	 *
@@ -85,7 +101,8 @@ public class RustRefExpression extends UnaryExpression {
 			AnalysisState<A> state,
 			SymbolicExpression expr,
 			boolean mutable,
-			ProgramPoint pp)
+			ProgramPoint pp,
+			CodeLocation temporaryLocation)
 			throws SemanticException {
 		CodeLocation location = pp.getLocation();
 		AnalysisState<A> result = state.bottomExecution();
@@ -94,7 +111,7 @@ public class RustRefExpression extends UnaryExpression {
 			// a value that is not in memory (e.g., &5, &(a + b), or the
 			// reference in &&x): as Rust does, it is stored in a temporary
 			// location, which the reference points to
-			MemoryAllocation allocation = new MemoryAllocation(expr.getStaticType(), location);
+			MemoryAllocation allocation = new MemoryAllocation(expr.getStaticType(), temporaryLocation);
 			AnalysisState<A> allocated = analysis.smallStepSemantics(state, allocation, pp);
 			HeapReference pointer = new HeapReference(new ReferenceType(expr.getStaticType()), allocation, location);
 			for (SymbolicExpression rewritten : analysis.rewrite(allocated, pointer, pp)) {

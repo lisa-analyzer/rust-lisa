@@ -3071,7 +3071,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		for (Pair<Integer, SourceCodeLocation> b : byteStringValue(ctx.ByteStringLit(), filePath))
 			bytes.add(new RustInteger(currentCfg, b.getRight(), b.getLeft(), RustU8Type.getInstance()));
 		RustArrayType type = new RustArrayType(RustU8Type.getInstance(), bytes.size());
-		return new RustRefExpression(currentCfg, locationOf(ctx, filePath),
+		return new RustRefExpression(currentCfg, locationOf(ctx, filePath), locationOf(ctx, filePath),
 				new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), type, bytes.toArray(new Expression[0])),
 				false);
 	}
@@ -3430,6 +3430,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		boolean mutable = false;
 		if (ctx.getChild(1) != null && ctx.getChild(1).getText().equals("mut"))
 			mutable = true;
+		CodeLocation operator = operatorLocation(ctx);
 
 		switch (ctx.children.get(0).getText()) {
 		case "-":
@@ -3437,10 +3438,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		case "!":
 			return new RustNotExpression(currentCfg, locationOf(ctx, filePath), visitPre_expr(ctx.pre_expr()));
 		case "&":
-			return new RustRefExpression(currentCfg, locationOf(ctx, filePath), visitPre_expr(ctx.pre_expr()), mutable);
+			return new RustRefExpression(currentCfg, locationOf(ctx, filePath), operator,
+					visitPre_expr(ctx.pre_expr()), mutable);
 		case "&&":
-			return new RustDoubleRefExpression(currentCfg, locationOf(ctx, filePath), visitPre_expr(ctx.pre_expr()),
-					mutable);
+			return new RustDoubleRefExpression(currentCfg, locationOf(ctx, filePath), operator,
+					visitPre_expr(ctx.pre_expr()), mutable);
 		case "*":
 			return new RustDerefExpression(currentCfg, locationOf(ctx, filePath), visitPre_expr(ctx.pre_expr()));
 		case "box":
@@ -3666,6 +3668,18 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		return postExprTailParser(ctx, head, tail);
 	}
 
+	/**
+	 * Yields the location of the operator of a prefix expression (e.g., the
+	 * {@code &} of {@code &5}), or {@code null} if it does not start with an
+	 * operator.
+	 */
+	private CodeLocation operatorLocation(ParserRuleContext ctx) {
+		if (!(ctx.getChild(0) instanceof TerminalNode))
+			return null;
+		TerminalNode operator = (TerminalNode) ctx.getChild(0);
+		return new SourceCodeLocation(filePath, getLine(operator), getCol(operator));
+	}
+
 	@Override
 	public Expression visitPre_expr_no_struct(Pre_expr_no_structContext ctx) {
 		if (ctx.post_expr_no_struct() != null)
@@ -3678,6 +3692,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		}
 
 		boolean mutable = (ctx.getChild(1).getText().equals("mut") ? true : false);
+		CodeLocation operator = operatorLocation(ctx);
 
 		switch (ctx.getChild(0).getText()) {
 		case "-":
@@ -3685,9 +3700,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		case "!":
 			return new RustNotExpression(currentCfg, locationOf(ctx, filePath), expr);
 		case "&":
-			return new RustRefExpression(currentCfg, locationOf(ctx, filePath), expr, mutable);
+			return new RustRefExpression(currentCfg, locationOf(ctx, filePath), operator, expr, mutable);
 		case "&&":
-			return new RustDoubleRefExpression(currentCfg, locationOf(ctx, filePath), expr, mutable);
+			return new RustDoubleRefExpression(currentCfg, locationOf(ctx, filePath), operator, expr, mutable);
 		case "*":
 			return new RustDerefExpression(currentCfg, locationOf(ctx, filePath), expr);
 		case "box":
