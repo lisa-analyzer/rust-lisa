@@ -1,6 +1,7 @@
 package it.unipr.frontend;
 
 import it.unipr.analysis.heap.RustPointBasedHeap;
+import it.unipr.analysis.value.RustNumericInterval;
 import it.unipr.frontend.interprocedural.RustCallGraph;
 import it.unipr.frontend.interprocedural.RustEntryStateContextBasedAnalysis;
 import it.unive.lisa.DefaultConfiguration;
@@ -32,7 +33,8 @@ public class TestHelpers {
 
 	/**
 	 * Configuration of the analysis tests: field-sensitive point-based heap,
-	 * intervals and inferred types.
+	 * intervals (with the integer divisions and the shifts of Rust, see
+	 * {@link RustNumericInterval}) and inferred types.
 	 *
 	 * @param testDir     the folder of the test, under {@code rust-testcases}
 	 * @param programFile the Rust program to analyze, inside {@code testDir}
@@ -43,7 +45,7 @@ public class TestHelpers {
 		TestConfiguration conf = createConfiguration(testDir, programFile);
 		conf.analysis = DefaultConfiguration.simpleDomain(
 				new RustPointBasedHeap(),
-				DefaultConfiguration.defaultValueDomain(),
+				new RustNumericInterval(),
 				DefaultConfiguration.defaultTypeDomain());
 		return conf;
 	}

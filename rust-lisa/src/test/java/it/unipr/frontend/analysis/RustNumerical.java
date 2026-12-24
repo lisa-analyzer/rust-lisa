@@ -25,4 +25,10 @@ public class RustNumerical extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testIntegerDivision() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/integer-division", "integer-division.rs");
+		perform(conf);
+	}
+
 }

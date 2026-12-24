@@ -1,6 +1,7 @@
 package it.unipr;
 
 import it.unipr.analysis.heap.RustPointBasedHeap;
+import it.unipr.analysis.value.RustNumericInterval;
 import it.unipr.frontend.RustFrontend;
 import it.unipr.frontend.interprocedural.RustCallGraph;
 import it.unipr.frontend.interprocedural.RustEntryStateContextBasedAnalysis;
@@ -33,15 +34,16 @@ public class RustLiSA {
 	public static void main(String[] args) throws AnalysisException, IOException {
 		Program program = RustFrontend.processFile(args[0]);
 
-		// field-sensitive point-based heap, intervals and inferred types,
-		// with the RTA call graph of Rust and a fully context-sensitive
-		// interprocedural analysis, that unrolls the recursive calls up to 200
-		// frames and 1000 calls for each function; calls to code that is not
-		// in the program return an unknown value
+		// field-sensitive point-based heap, intervals (with the integer
+		// divisions and the shifts of Rust) and inferred types, with the RTA
+		// call graph of Rust and a fully context-sensitive interprocedural
+		// analysis, that unrolls the recursive calls up to 200 frames and 1000
+		// calls for each function; calls to code that is not in the program
+		// return an unknown value
 		DefaultConfiguration conf = new DefaultConfiguration();
 		conf.analysis = DefaultConfiguration.simpleDomain(
 				new RustPointBasedHeap(),
-				DefaultConfiguration.defaultValueDomain(),
+				new RustNumericInterval(),
 				DefaultConfiguration.defaultTypeDomain());
 		conf.callGraph = new RustCallGraph();
 		conf.interproceduralAnalysis = new RustEntryStateContextBasedAnalysis<>(200, 1000);
