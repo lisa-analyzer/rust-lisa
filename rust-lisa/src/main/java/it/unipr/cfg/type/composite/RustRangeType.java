@@ -12,9 +12,10 @@ import java.util.Set;
 
 /**
  * The type of a range with a start and an end (e.g., {@code 0..n}, of type
- * {@code Range<usize>} with {@code n: usize}), whose value has the fields
- * {@code start} and {@code end}. A range is moved, and not copied, when
- * assigned.
+ * {@code Range<usize>} with {@code n: usize}), or of an inclusive one, whose
+ * end is in the range (e.g., {@code 0..=n}, of type
+ * {@code RangeInclusive<usize>}), whose value has the fields {@code start} and
+ * {@code end}. A range is moved, and not copied, when assigned.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -58,13 +59,17 @@ public class RustRangeType implements RustType, InMemoryType {
 
 	private final Type boundType;
 
+	private final boolean inclusive;
+
 	/**
 	 * Builds the type of the ranges whose bounds have the given type.
 	 *
 	 * @param boundType the type of the bounds
+	 * @param inclusive whether the end is in the ranges (e.g., {@code 0..=n})
 	 */
-	public RustRangeType(Type boundType) {
+	public RustRangeType(Type boundType, boolean inclusive) {
 		this.boundType = Objects.requireNonNull(boundType);
+		this.inclusive = inclusive;
 	}
 
 	/**
@@ -77,13 +82,24 @@ public class RustRangeType implements RustType, InMemoryType {
 	}
 
 	/**
-	 * A range type can be assigned to another one if its bounds can be assigned
-	 * to the ones of the other one. Bounds whose type is not known (e.g., the
-	 * variables in {@code a..b}) can be assigned to any type.
+	 * Yields whether the end is in the ranges of this type (e.g.,
+	 * {@code 0..=n}).
+	 *
+	 * @return whether the end is in the ranges
+	 */
+	public boolean isInclusive() {
+		return inclusive;
+	}
+
+	/**
+	 * A range type can be assigned to another one of the same kind (i.e., both
+	 * inclusive or not) if its bounds can be assigned to the ones of the other
+	 * one. Bounds whose type is not known (e.g., the variables in {@code a..b})
+	 * can be assigned to any type.
 	 */
 	@Override
 	public boolean canBeAssignedTo(Type other) {
-		if (other instanceof RustRangeType)
+		if (other instanceof RustRangeType && inclusive == ((RustRangeType) other).inclusive)
 			return boundType.isUntyped() || boundType.canBeAssignedTo(((RustRangeType) other).boundType);
 
 		return other instanceof Untyped;
@@ -115,7 +131,7 @@ public class RustRangeType implements RustType, InMemoryType {
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(boundType);
+		return Objects.hash(boundType, inclusive);
 	}
 
 	@Override
@@ -124,11 +140,12 @@ public class RustRangeType implements RustType, InMemoryType {
 			return true;
 		if (obj == null || getClass() != obj.getClass())
 			return false;
-		return boundType.equals(((RustRangeType) obj).boundType);
+		RustRangeType other = (RustRangeType) obj;
+		return inclusive == other.inclusive && boundType.equals(other.boundType);
 	}
 
 	@Override
 	public String toString() {
-		return "Range<" + boundType + ">";
+		return (inclusive ? "RangeInclusive<" : "Range<") + boundType + ">";
 	}
 }

@@ -28,6 +28,7 @@ import it.unive.lisa.symbolic.value.Constant;
 import it.unive.lisa.symbolic.value.PushAny;
 import it.unive.lisa.symbolic.value.Variable;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonGe;
+import it.unive.lisa.symbolic.value.operator.binary.ComparisonLe;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonLt;
 import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
@@ -44,12 +45,13 @@ import java.util.Set;
  * (e.g., {@code e} is in {@code [1, 3]} with {@code w = [1, 2, 3]}), and the
  * one of a range of integers (e.g., {@code a..b}) yields the integers from its
  * start to the one before its end (e.g., {@code i} is in {@code [0, 9]} in
- * {@code for i in 0..10}), while the end of the sequence (i.e., {@code None})
- * is the false branch of the guard of the loop, that is always feasible. The
- * call is otherwise resolved as any other one (e.g., the {@code next()} of an
- * iterator implemented in the crate, the one of an array of structs, whose
- * copies do not keep their elements, or the one of a range that is surely
- * empty, e.g., {@code 5..3}).
+ * {@code for i in 0..10}), or to its end if the range is inclusive (e.g.,
+ * {@code i} is in {@code [0, 10]} in {@code for i in 0..=10}), while the end of
+ * the sequence (i.e., {@code None}) is the false branch of the guard of the
+ * loop, that is always feasible. The call is otherwise resolved as any other
+ * one (e.g., the {@code next()} of an iterator implemented in the crate, the
+ * one of an array of structs, whose copies do not keep their elements, or the
+ * one of a range that is surely empty, e.g., {@code 5..3} or {@code 5..=3}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -120,8 +122,9 @@ public class RustNextCall extends UnresolvedCall {
 
 	/**
 	 * Yields the integers of a range, that is, a value of their type that is
-	 * not below the start and that is below the end (bottom if there is none),
-	 * or {@code null} if the bounds might not be integers.
+	 * not below the start and that is below the end, or not above it if the
+	 * range is inclusive (bottom if there is none), or {@code null} if the
+	 * bounds might not be integers.
 	 */
 	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> integers(
 			Analysis<A, D> analysis,
@@ -153,7 +156,8 @@ public class RustNextCall extends UnresolvedCall {
 					value = analysis.assume(value, new BinaryExpression(RustBooleanType.getInstance(), meta, start,
 							ComparisonGe.INSTANCE, getLocation()), this, this);
 					value = analysis.assume(value, new BinaryExpression(RustBooleanType.getInstance(), meta, end,
-							ComparisonLt.INSTANCE, getLocation()), this, this);
+							range.isInclusive() ? ComparisonLe.INSTANCE : ComparisonLt.INSTANCE, getLocation()),
+							this, this);
 					result = result.lub(analysis.smallStepSemantics(value, meta, this));
 				}
 

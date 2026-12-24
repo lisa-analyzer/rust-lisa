@@ -643,6 +643,7 @@ pat_no_mut
    : '_'
    | pat_lit
    | pat_range_end '...' pat_range_end
+   | pat_range_end '..=' pat_range_end
    | pat_range_end '..' pat_range_end // experimental `feature(exclusive_range_pattern)`
    | path macro_tail
    | 'ref'? ident ('@' pat)?
@@ -1016,7 +1017,9 @@ or_expr
 range_expr
    : or_expr
    | or_expr '..' or_expr?
+   | or_expr '..=' or_expr
    | '..' or_expr?
+   | '..=' or_expr
    ;
 
 assign_expr
@@ -1099,7 +1102,9 @@ or_expr_no_struct
 range_expr_no_struct
    : or_expr_no_struct
    | or_expr_no_struct '..' or_expr_no_struct?
+   | or_expr_no_struct '..=' or_expr_no_struct
    | '..' or_expr_no_struct?
+   | '..=' or_expr_no_struct
    ;
 
 assign_expr_no_struct

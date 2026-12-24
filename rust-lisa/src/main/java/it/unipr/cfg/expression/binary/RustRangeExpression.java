@@ -28,10 +28,11 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Rust range expression (e.g., x..y), whose value is a range on the stack with
- * the fields {@code start} and {@code end} (see {@link RustRangeType}). Its
- * bounds have the same type, so that a literal without a suffix has the type of
- * the other bound (e.g., {@code 0} is a {@code usize} in {@code 0..n} with
+ * Rust range expression (e.g., x..y), or inclusive range expression, whose end
+ * is in the range (e.g., x..=y), whose value is a range on the stack with the
+ * fields {@code start} and {@code end} (see {@link RustRangeType}). Its bounds
+ * have the same type, so that a literal without a suffix has the type of the
+ * other bound (e.g., {@code 0} is a {@code usize} in {@code 0..n} with
  * {@code n: usize}).
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
@@ -49,17 +50,31 @@ public class RustRangeExpression extends BinaryExpression {
 	 */
 	public static final String END = "end";
 
+	private final boolean inclusive;
+
 	/**
 	 * Builds the range expression.
 	 * 
-	 * @param cfg      the {@link CFG} where this expression lies
-	 * @param location the location where this expression is defined
-	 * @param left     the start of the range
-	 * @param right    the end of the range
+	 * @param cfg       the {@link CFG} where this expression lies
+	 * @param location  the location where this expression is defined
+	 * @param left      the start of the range
+	 * @param right     the end of the range
+	 * @param inclusive whether the end is in the range (e.g., x..=y)
 	 */
 	public RustRangeExpression(CFG cfg, CodeLocation location,
-			Expression left, Expression right) {
-		super(cfg, location, "..", RustRangeType.lookup(new RustRangeType(boundType(left, right))), left, right);
+			Expression left, Expression right, boolean inclusive) {
+		super(cfg, location, inclusive ? "..=" : "..",
+				RustRangeType.lookup(new RustRangeType(boundType(left, right), inclusive)), left, right);
+		this.inclusive = inclusive;
+	}
+
+	/**
+	 * Yields whether the end is in the range (e.g., x..=y).
+	 * 
+	 * @return whether the end is in the range
+	 */
+	public boolean isInclusive() {
+		return inclusive;
 	}
 
 	/**
@@ -143,6 +158,6 @@ public class RustRangeExpression extends BinaryExpression {
 
 	@Override
 	protected int compareSameClassAndParams(Statement o) {
-		return 0; // no extra fields to compare
+		return Boolean.compare(inclusive, ((RustRangeExpression) o).inclusive);
 	}
 }

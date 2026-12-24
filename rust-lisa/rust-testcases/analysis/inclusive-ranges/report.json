@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_analysis_inclusive-ranges_inclusive-ranges.rs.main().graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "1",
+    "duration" : "13ms",
+    "end" : "2026-12-24T22:41:46.847+01:00",
+    "expressions" : "158",
+    "files" : "1",
+    "globals" : "3",
+    "members" : "4",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-24T22:41:46.834+01:00",
+    "statements" : "57",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/analysis/inclusive-ranges"
+  }
+}

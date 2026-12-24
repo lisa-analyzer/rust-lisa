@@ -16,24 +16,29 @@ import it.unive.lisa.symbolic.value.PushAny;
 import it.unive.lisa.type.Untyped;
 
 /**
- * Rust range to expression (e.g., ..x).
+ * Rust range to expression (e.g., ..x), or inclusive range to expression, whose
+ * end is in the range (e.g., ..=x).
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
 public class RustRangeToExpression extends UnaryExpression {
 
+	private final boolean inclusive;
+
 	/**
 	 * Builds the range to expression.
 	 * 
-	 * @param cfg      the {@link CFG} where this expression lies
-	 * @param location the location where this expression is defined
-	 * @param expr     the end of the range
+	 * @param cfg       the {@link CFG} where this expression lies
+	 * @param location  the location where this expression is defined
+	 * @param expr      the end of the range
+	 * @param inclusive whether the end is in the range (e.g., ..=x)
 	 */
 	public RustRangeToExpression(CFG cfg, CodeLocation location,
-			Expression expr) {
+			Expression expr, boolean inclusive) {
 		// TODO: need to change type of this expression
 		// once we have modeled Rust types
-		super(cfg, location, "..", Untyped.INSTANCE, expr);
+		super(cfg, location, inclusive ? "..=" : "..", Untyped.INSTANCE, expr);
+		this.inclusive = inclusive;
 	}
 
 	@Override
@@ -52,11 +57,11 @@ public class RustRangeToExpression extends UnaryExpression {
 
 	@Override
 	public String toString() {
-		return ".." + getSubExpression();
+		return (inclusive ? "..=" : "..") + getSubExpression();
 	}
 
 	@Override
 	protected int compareSameClassAndParams(Statement o) {
-		return 0; // no extra fields to compare
+		return Boolean.compare(inclusive, ((RustRangeToExpression) o).inclusive);
 	}
 }

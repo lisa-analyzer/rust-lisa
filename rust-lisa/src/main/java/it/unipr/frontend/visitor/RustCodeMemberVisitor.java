@@ -1687,8 +1687,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 			RustPattern low = visitPat_range_end(ctx.pat_range_end(0));
 			RustPattern high = visitPat_range_end(ctx.pat_range_end(1));
 			if (low instanceof RustLiteralPattern && high instanceof RustLiteralPattern)
+				// x...y is the old syntax of x..=y
 				return new RustRangePattern(location, (RustLiteralPattern) low, (RustLiteralPattern) high,
-						ctx.getChild(1).getText().equals("..."));
+						!ctx.getChild(1).getText().equals(".."));
 			// TODO the bounds are paths (e.g., constants)
 			return new RustUnknownPattern(location, ctx.getText(), List.of());
 		}
@@ -3592,21 +3593,23 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	@Override
 	public Expression visitRange_expr(Range_exprContext ctx) {
 		CodeLocation location = locationOf(ctx, filePath);
-		boolean range = ctx.getChildCount() > 1 || ctx.getChild(0).getText().equals("..");
-		if (!range) // no range (e.g., x)
+		// no range (e.g., x)
+		if (ctx.getChildCount() == 1 && ctx.or_expr().size() == 1)
 			return visitOr_expr(ctx.or_expr(0));
 
-		// TODO the ranges with no start (e.g., ..x and ..) are not iterators,
-		// they are only used as slicing indexes (e.g., &arr[..x])
-		boolean hasStart = !ctx.getChild(0).getText().equals("..");
+		// TODO the ranges with no start (e.g., ..x, ..=x and ..) are not
+		// iterators, they are only used as slicing indexes (e.g., &arr[..x])
+		boolean hasStart = ctx.getChild(0) instanceof Or_exprContext;
+		boolean inclusive = ctx.getChild(hasStart ? 1 : 0).getText().equals("..=");
 		int bounds = ctx.or_expr().size();
-		if (hasStart && bounds == 2) // x..y
+		if (hasStart && bounds == 2) // x..y or x..=y
 			return new RustRangeExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)),
-					visitOr_expr(ctx.or_expr(1)));
+					visitOr_expr(ctx.or_expr(1)), inclusive);
 		else if (hasStart) // x..
 			return new RustRangeFromExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)));
-		else if (bounds == 1) // ..y
-			return new RustRangeToExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)));
+		else if (bounds == 1) // ..y or ..=y
+			return new RustRangeToExpression(currentCfg, location, visitOr_expr(ctx.or_expr(0)),
+					inclusive);
 		else // ..
 			return new RustRangeFullExpression(currentCfg, location);
 	}
@@ -3876,21 +3879,23 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	@Override
 	public Expression visitRange_expr_no_struct(Range_expr_no_structContext ctx) {
 		CodeLocation location = locationOf(ctx, filePath);
-		boolean range = ctx.getChildCount() > 1 || ctx.getChild(0).getText().equals("..");
-		if (!range) // no range (e.g., x)
+		// no range (e.g., x)
+		if (ctx.getChildCount() == 1 && ctx.or_expr_no_struct().size() == 1)
 			return visitOr_expr_no_struct(ctx.or_expr_no_struct(0));
 
-		// TODO the ranges with no start (e.g., ..x and ..) are not iterators,
-		// they are only used as slicing indexes (e.g., &arr[..x])
-		boolean hasStart = !ctx.getChild(0).getText().equals("..");
+		// TODO the ranges with no start (e.g., ..x, ..=x and ..) are not
+		// iterators, they are only used as slicing indexes (e.g., &arr[..x])
+		boolean hasStart = ctx.getChild(0) instanceof Or_expr_no_structContext;
+		boolean inclusive = ctx.getChild(hasStart ? 1 : 0).getText().equals("..=");
 		int bounds = ctx.or_expr_no_struct().size();
-		if (hasStart && bounds == 2) // x..y
+		if (hasStart && bounds == 2) // x..y or x..=y
 			return new RustRangeExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)),
-					visitOr_expr_no_struct(ctx.or_expr_no_struct(1)));
+					visitOr_expr_no_struct(ctx.or_expr_no_struct(1)), inclusive);
 		else if (hasStart) // x..
 			return new RustRangeFromExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)));
-		else if (bounds == 1) // ..y
-			return new RustRangeToExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)));
+		else if (bounds == 1) // ..y or ..=y
+			return new RustRangeToExpression(currentCfg, location, visitOr_expr_no_struct(ctx.or_expr_no_struct(0)),
+					inclusive);
 		else // ..
 			return new RustRangeFullExpression(currentCfg, location);
 	}
