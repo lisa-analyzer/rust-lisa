@@ -6,6 +6,7 @@ import it.unipr.cfg.program.unit.RustEnumUnit;
 import it.unipr.cfg.program.unit.RustTraitUnit;
 import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustForeignType;
+import it.unipr.cfg.type.composite.RustRangeType;
 import it.unipr.cfg.type.composite.RustStructType;
 import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.composite.RustTupleType;
@@ -154,6 +155,7 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 		RustEnumType.all().forEach(program.getTypes()::registerType);
 		RustArrayType.all().forEach(program.getTypes()::registerType);
 		RustTupleType.all().forEach(program.getTypes()::registerType);
+		RustRangeType.all().forEach(program.getTypes()::registerType);
 		RustTraitType.all().forEach(program.getTypes()::registerType);
 		RustForeignType.all().forEach(program.getTypes()::registerType);
 	}

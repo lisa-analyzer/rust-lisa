@@ -2,6 +2,7 @@ package it.unipr.frontend;
 
 import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustForeignType;
+import it.unipr.cfg.type.composite.RustRangeType;
 import it.unipr.cfg.type.composite.RustStructType;
 import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.composite.RustTupleType;
@@ -35,6 +36,7 @@ public abstract class RustLiSATestExecutor extends AnalysisTestExecutor {
 		RustStructType.clearAll();
 		RustArrayType.clearAll();
 		RustTupleType.clearAll();
+		RustRangeType.clearAll();
 		RustEnumType.clearAll();
 		RustTraitType.clearAll();
 		RustPointerType.clearAll();

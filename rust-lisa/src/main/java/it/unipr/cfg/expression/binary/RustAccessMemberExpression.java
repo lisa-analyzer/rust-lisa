@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression.binary;
 
+import it.unipr.cfg.type.composite.RustRangeType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -87,13 +88,14 @@ public class RustAccessMemberExpression extends BinaryExpression {
 				continue;
 			}
 
-			// only structs have fields (field-insensitive heaps might also
-			// yield pointers to the types of the fields)
-			if (!structType.isUnitType())
+			// only structs, and ranges (whose fields are start and end, see
+			// RustRangeExpression), have fields (field-insensitive heaps might
+			// also yield pointers to the types of the fields)
+			if (!structType.isUnitType() && !(structType instanceof RustRangeType))
 				continue;
 
 			Type accessChildType = getStaticType();
-			if (accessChildType.isUntyped()) {
+			if (accessChildType.isUntyped() && structType.isUnitType()) {
 				// check whether we can do better than assigning Untyped to
 				// the expression
 				Global g = structType.asUnitType().getUnit().getInstanceGlobal(field.toString(), true);
