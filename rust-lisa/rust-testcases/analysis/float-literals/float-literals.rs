@@ -1,6 +1,6 @@
 // a floating point literal is the nearest value of its type: of f32 with the
-// suffix f32, and of f64 otherwise (a literal without a suffix is an f64,
-// unless its type is inferred otherwise)
+// suffix f32, of f64 with the suffix f64, and of either one without a suffix
+// (its type is inferred, while the analysis does not infer it)
 
 #[allow(overflowing_literals)]
 fn main() {

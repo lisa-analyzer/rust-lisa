@@ -8,8 +8,11 @@ import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.BinaryExpression;
 import it.unive.lisa.symbolic.value.Constant;
+import it.unive.lisa.symbolic.value.operator.AdditionOperator;
 import it.unive.lisa.symbolic.value.operator.DivisionOperator;
+import it.unive.lisa.symbolic.value.operator.MultiplicationOperator;
 import it.unive.lisa.symbolic.value.operator.RemainderOperator;
+import it.unive.lisa.symbolic.value.operator.SubtractionOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftLeft;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftRight;
@@ -46,12 +49,19 @@ import java.math.RoundingMode;
  * zero, or of an unbounded value by an unbounded divisor, is unknown, and so is
  * a floating point remainder by divisors that include zero, or of an unbounded
  * value. A floating point literal out of the range of its type, which is an
- * infinity, is unknown too. Of the shifts, {@code x << k} is {@code x * 2^k},
- * and {@code x >> k} is {@code x / 2^k} rounded down (an arithmetic shift,
- * e.g., {@code 5 >> 1} is {@code 2} and {@code -5 >> 1} is {@code -3}). A
- * negative amount makes the program panic (in debug builds), so only the
- * executions with the other amounts go on, and the shift of a value by amounts
- * that are all negative is bottom. As integer overflows are not modeled
+ * infinity, is unknown too. The sums, differences, products and quotients of
+ * floating point values, and the conversions to them, are the exact ones
+ * rounded outward to the values of their types (e.g., {@code 1e16 + 1.0} is in
+ * {@code [1e16, 1e16 + 2]} with {@code f64}, as {@code 1e16 + 1} is not an
+ * {@code f64}, and {@code 16777217 as f32} is in {@code [16777216, 16777218]}),
+ * as the bounds of a literal without a suffix are, whose type might be
+ * {@code f32} or {@code f64} (e.g., {@code 16777217.0} is in
+ * {@code [16777216, 16777218]}). Of the shifts, {@code x << k} is
+ * {@code x * 2^k}, and {@code x >> k} is {@code x / 2^k} rounded down (an
+ * arithmetic shift, e.g., {@code 5 >> 1} is {@code 2} and {@code -5 >> 1} is
+ * {@code -3}). A negative amount makes the program panic (in debug builds), so
+ * only the executions with the other amounts go on, and the shift of a value by
+ * amounts that are all negative is bottom. As integer overflows are not modeled
  * (integers are unbounded), an amount is not bounded by the number of bits of
  * the shifted integer: the powers of two are computed up to the amount
  * {@value #MAX_AMOUNT} (the bits of the widest Rust integers), and beyond it a
@@ -90,7 +100,29 @@ public class RustNumericInterval extends Interval {
 			// 1e400, which rustc denies by default), beyond the bounds of the
 			// intervals
 			return IntInterval.TOP;
-		return super.evalConstant(constant, pp, oracle);
+		IntInterval value = super.evalConstant(constant, pp, oracle);
+		if (isFloatingPoint(constant.getStaticType()))
+			// a literal without a suffix might be an f32, whose nearest value
+			// to the literal might not be the f64 one (e.g., 16777217.0 is
+			// 16777216 as an f32)
+			return rounded(value, constant.getStaticType());
+		return value;
+	}
+
+	@Override
+	public IntInterval evalTypeConv(
+			BinaryExpression conv,
+			IntInterval left,
+			IntInterval right,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		IntInterval converted = super.evalTypeConv(conv, left, right, pp, oracle);
+		if (isFloatingPoint(conv.getStaticType()))
+			// a conversion to a floating point type rounds the value (e.g.,
+			// 16777217 as f32 is 16777216)
+			return rounded(converted, conv.getStaticType());
+		return converted;
 	}
 
 	@Override
@@ -119,7 +151,80 @@ public class RustNumericInterval extends Interval {
 		if ((operator == BitwiseShiftLeft.INSTANCE || operator == BitwiseShiftRight.INSTANCE)
 				&& !left.isTop() && !right.isTop())
 			return shift(left, right, operator == BitwiseShiftLeft.INSTANCE);
-		return super.evalBinaryExpression(expression, left, right, pp, oracle);
+		IntInterval result = super.evalBinaryExpression(expression, left, right, pp, oracle);
+		if (isFloatingPoint(type) && (operator instanceof AdditionOperator || operator instanceof SubtractionOperator
+				|| operator instanceof MultiplicationOperator || operator instanceof DivisionOperator))
+			// the exact result is rounded to a value of the type (e.g., 1e16 +
+			// 1.0 is 1e16 with f64), while a remainder is exact
+			return rounded(result, type);
+		return result;
+	}
+
+	/**
+	 * Yields whether the given type is a floating point one.
+	 */
+	private static boolean isFloatingPoint(
+			Type type) {
+		return type.isNumericType() && !type.asNumericType().isIntegral();
+	}
+
+	/**
+	 * Yields the given exact values with their bounds rounded outward to values
+	 * of the given floating point type, the low one down and the high one up:
+	 * to the ones of {@code f64}, or to the ones of {@code f32} if the type
+	 * might be {@code f32} (it is, or it is still to be inferred), which are
+	 * values of {@code f64} too.
+	 */
+	private static IntInterval rounded(
+			IntInterval exact,
+			Type type) {
+		if (exact.isBottom() || exact.isTop())
+			return exact;
+		boolean single = type.asNumericType().getNBits() != 64;
+		MathNumber low = exact.getLow(), high = exact.getHigh();
+		try {
+			return new IntInterval(low.isFinite() ? rounded(low, single, false) : low,
+					high.isFinite() ? rounded(high, single, true) : high);
+		} catch (MathNumberConversionException e) {
+			return IntInterval.TOP;
+		}
+	}
+
+	/**
+	 * Yields the nearest value of {@code f32} ({@code single}) or of
+	 * {@code f64} to the given finite bound that is not below it ({@code up})
+	 * or not above it: the bound itself if it is a value of the type, and an
+	 * infinity if the operation might overflow to it.
+	 */
+	private static MathNumber rounded(
+			MathNumber bound,
+			boolean single,
+			boolean up)
+			throws MathNumberConversionException {
+		double value = bound.toDouble();
+		if (single)
+			value = (float) value;
+		if (Double.isInfinite(value)) {
+			// beyond the largest value of the type: the result is that value,
+			// or an infinity
+			double largest = single ? Float.MAX_VALUE : Double.MAX_VALUE;
+			if (value > 0)
+				return up ? MathNumber.PLUS_INFINITY : new MathNumber(new BigDecimal(largest));
+			return up ? new MathNumber(new BigDecimal(-largest)) : MathNumber.MINUS_INFINITY;
+		}
+
+		// the nearest value, moved to the next one if it is on the wrong side
+		// of the bound (no value of the type lies between the two)
+		int order = new BigDecimal(value).compareTo(bound.getNumber());
+		if (order == 0)
+			return bound;
+		if (up && order < 0)
+			value = single ? Math.nextUp((float) value) : Math.nextUp(value);
+		else if (!up && order > 0)
+			value = single ? Math.nextDown((float) value) : Math.nextDown(value);
+		if (Double.isInfinite(value))
+			return value > 0 ? MathNumber.PLUS_INFINITY : MathNumber.MINUS_INFINITY;
+		return new MathNumber(new BigDecimal(value));
 	}
 
 	@Override

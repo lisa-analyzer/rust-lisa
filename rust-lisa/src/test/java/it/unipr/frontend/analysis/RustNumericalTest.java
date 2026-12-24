@@ -49,4 +49,10 @@ public class RustNumericalTest extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testFloatRounding() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-rounding", "float-rounding.rs");
+		perform(conf);
+	}
+
 }
