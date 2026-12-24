@@ -43,4 +43,10 @@ public class RustNumericalTest extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testFloatComparisons() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-comparisons", "float-comparisons.rs");
+		perform(conf);
+	}
+
 }

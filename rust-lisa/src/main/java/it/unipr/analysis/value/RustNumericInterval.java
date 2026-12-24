@@ -2,14 +2,20 @@ package it.unipr.analysis.value;
 
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.SemanticOracle;
+import it.unive.lisa.analysis.nonrelational.value.ValueEnvironment;
 import it.unive.lisa.analysis.numeric.Interval;
 import it.unive.lisa.program.cfg.ProgramPoint;
+import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.BinaryExpression;
 import it.unive.lisa.symbolic.value.operator.DivisionOperator;
 import it.unive.lisa.symbolic.value.operator.RemainderOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftLeft;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftRight;
+import it.unive.lisa.symbolic.value.operator.binary.ComparisonGe;
+import it.unive.lisa.symbolic.value.operator.binary.ComparisonGt;
+import it.unive.lisa.symbolic.value.operator.binary.ComparisonLe;
+import it.unive.lisa.symbolic.value.operator.binary.ComparisonLt;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.util.numeric.IntInterval;
 import it.unive.lisa.util.numeric.MathNumber;
@@ -50,7 +56,10 @@ import java.math.RoundingMode;
  * its shifts (e.g., {@code 5 >> k} is {@code 0} with {@code k} in
  * {@code [200, 300]}, and it is in {@code [0, 5]} with {@code k} in
  * {@code [0, +Inf]}). The shift of an unknown value, or by an unknown amount,
- * is unknown, as in LiSA.
+ * is unknown, as in LiSA. A strict comparison of integers excludes its bound
+ * (e.g., {@code i < 1} gives {@code i <= 0}), while the one of floating point
+ * values is assumed as the non-strict one (e.g., {@code x < 1.0} gives
+ * {@code x <= 1.0}, as it holds with {@code x} being {@code 0.5}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -95,6 +104,48 @@ public class RustNumericInterval extends Interval {
 				&& !left.isTop() && !right.isTop())
 			return shift(left, right, operator == BitwiseShiftLeft.INSTANCE);
 		return super.evalBinaryExpression(expression, left, right, pp, oracle);
+	}
+
+	@Override
+	public ValueEnvironment<IntInterval> assumeBinaryExpression(
+			ValueEnvironment<IntInterval> environment,
+			BinaryExpression expression,
+			ProgramPoint src,
+			ProgramPoint dest,
+			SemanticOracle oracle)
+			throws SemanticException {
+		BinaryOperator operator = expression.getOperator();
+		// the operands of a comparison have the same type, so that they are
+		// floating point values only if both might be (e.g., n > 1 compares
+		// integers even if n is unknown)
+		if ((operator == ComparisonLt.INSTANCE || operator == ComparisonGt.INSTANCE)
+				&& mayBeFloatingPoint(expression.getLeft(), src, oracle)
+				&& mayBeFloatingPoint(expression.getRight(), src, oracle))
+			// LiSA refines a strict comparison by one (x < 1 gives x <= 0),
+			// which is wrong for floating point values (x < 1.0 holds with x
+			// being 0.5): it is assumed as the non-strict one
+			expression = new BinaryExpression(expression.getStaticType(), expression.getLeft(),
+					expression.getRight(), operator == ComparisonLt.INSTANCE ? ComparisonLe.INSTANCE
+							: ComparisonGe.INSTANCE,
+					expression.getCodeLocation());
+		return super.assumeBinaryExpression(environment, expression, src, dest, oracle);
+	}
+
+	/**
+	 * Yields whether the value of the given expression might be a floating
+	 * point one (an unknown value might be of any type).
+	 */
+	private static boolean mayBeFloatingPoint(
+			SymbolicExpression expression,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		if (oracle == null)
+			return true;
+		for (Type type : oracle.getRuntimeTypesOf(expression, pp))
+			if (type.isUntyped() || (type.isNumericType() && !type.asNumericType().isIntegral()))
+				return true;
+		return false;
 	}
 
 	/**
