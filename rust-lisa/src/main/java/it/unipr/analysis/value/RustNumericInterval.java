@@ -7,6 +7,7 @@ import it.unive.lisa.analysis.numeric.Interval;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.BinaryExpression;
+import it.unive.lisa.symbolic.value.Constant;
 import it.unive.lisa.symbolic.value.operator.DivisionOperator;
 import it.unive.lisa.symbolic.value.operator.RemainderOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
@@ -44,22 +45,24 @@ import java.math.RoundingMode;
  * zero are not modeled, a floating point division by divisors that include
  * zero, or of an unbounded value by an unbounded divisor, is unknown, and so is
  * a floating point remainder by divisors that include zero, or of an unbounded
- * value. Of the shifts, {@code x << k} is {@code x * 2^k}, and {@code x >> k}
- * is {@code x / 2^k} rounded down (an arithmetic shift, e.g., {@code 5 >> 1} is
- * {@code 2} and {@code -5 >> 1} is {@code -3}). A negative amount makes the
- * program panic (in debug builds), so only the executions with the other
- * amounts go on, and the shift of a value by amounts that are all negative is
- * bottom. As integer overflows are not modeled (integers are unbounded), an
- * amount is not bounded by the number of bits of the shifted integer: the
- * powers of two are computed up to the amount {@value #MAX_AMOUNT} (the bits of
- * the widest Rust integers), and beyond it a value is bounded by the limits of
- * its shifts (e.g., {@code 5 >> k} is {@code 0} with {@code k} in
- * {@code [200, 300]}, and it is in {@code [0, 5]} with {@code k} in
- * {@code [0, +Inf]}). The shift of an unknown value, or by an unknown amount,
- * is unknown, as in LiSA. A strict comparison of integers excludes its bound
- * (e.g., {@code i < 1} gives {@code i <= 0}), while the one of floating point
- * values is assumed as the non-strict one (e.g., {@code x < 1.0} gives
- * {@code x <= 1.0}, as it holds with {@code x} being {@code 0.5}).
+ * value. A floating point literal out of the range of its type, which is an
+ * infinity, is unknown too. Of the shifts, {@code x << k} is {@code x * 2^k},
+ * and {@code x >> k} is {@code x / 2^k} rounded down (an arithmetic shift,
+ * e.g., {@code 5 >> 1} is {@code 2} and {@code -5 >> 1} is {@code -3}). A
+ * negative amount makes the program panic (in debug builds), so only the
+ * executions with the other amounts go on, and the shift of a value by amounts
+ * that are all negative is bottom. As integer overflows are not modeled
+ * (integers are unbounded), an amount is not bounded by the number of bits of
+ * the shifted integer: the powers of two are computed up to the amount
+ * {@value #MAX_AMOUNT} (the bits of the widest Rust integers), and beyond it a
+ * value is bounded by the limits of its shifts (e.g., {@code 5 >> k} is
+ * {@code 0} with {@code k} in {@code [200, 300]}, and it is in {@code [0, 5]}
+ * with {@code k} in {@code [0, +Inf]}). The shift of an unknown value, or by an
+ * unknown amount, is unknown, as in LiSA. A strict comparison of integers
+ * excludes its bound (e.g., {@code i < 1} gives {@code i <= 0}), while the one
+ * of floating point values is assumed as the non-strict one (e.g.,
+ * {@code x < 1.0} gives {@code x <= 1.0}, as it holds with {@code x} being
+ * {@code 0.5}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -75,6 +78,19 @@ public class RustNumericInterval extends Interval {
 	 */
 	public RustNumericInterval() {
 		super();
+	}
+
+	@Override
+	public IntInterval evalConstant(
+			Constant constant,
+			ProgramPoint pp,
+			SemanticOracle oracle) {
+		if (constant.getValue() instanceof Double value && (value.isInfinite() || value.isNaN()))
+			// a literal out of the range of its type is an infinity (e.g.,
+			// 1e400, which rustc denies by default), beyond the bounds of the
+			// intervals
+			return IntInterval.TOP;
+		return super.evalConstant(constant, pp, oracle);
 	}
 
 	@Override

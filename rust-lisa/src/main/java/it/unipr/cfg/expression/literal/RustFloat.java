@@ -8,12 +8,14 @@ import it.unive.lisa.type.Type;
 
 /**
  * Rust float literal. Its type is the one of its suffix (e.g., {@code f32} for
- * {@code 1.5f32}), if any.
+ * {@code 1.5f32}), if any, and its value is the nearest one of that type (of
+ * {@code f64} without a suffix, see
+ * {@link it.unipr.frontend.RustFrontendUtilities#floatValue(String)}).
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>
  */
-public class RustFloat extends Literal<Float> {
+public class RustFloat extends Literal<Double> {
 
 	/**
 	 * Build a float literal with no suffix.
@@ -22,7 +24,7 @@ public class RustFloat extends Literal<Float> {
 	 * @param location the location where this literal is defined
 	 * @param value    the float value
 	 */
-	public RustFloat(CFG cfg, CodeLocation location, Float value) {
+	public RustFloat(CFG cfg, CodeLocation location, Double value) {
 		this(cfg, location, value, RustUnconstrainedFloat.getInstance());
 	}
 
@@ -34,7 +36,7 @@ public class RustFloat extends Literal<Float> {
 	 * @param value    the float value
 	 * @param type     the type of the literal
 	 */
-	public RustFloat(CFG cfg, CodeLocation location, Float value, Type type) {
+	public RustFloat(CFG cfg, CodeLocation location, Double value, Type type) {
 		super(cfg, location, value, type);
 	}
 }

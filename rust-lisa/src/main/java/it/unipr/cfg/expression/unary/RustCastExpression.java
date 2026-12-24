@@ -159,8 +159,8 @@ public class RustCastExpression extends UnaryExpression {
 				&& ((it.unive.lisa.symbolic.value.UnaryExpression) expr).getExpression() instanceof Constant) {
 			Object value = ((Constant) ((it.unive.lisa.symbolic.value.UnaryExpression) expr).getExpression())
 					.getValue();
-			if (value instanceof Float || value instanceof Double)
-				return -((Number) value).doubleValue();
+			if (value instanceof Double)
+				return -(Double) value;
 			if (value instanceof Integer || value instanceof Long || value instanceof BigInteger)
 				return new BigInteger(value.toString()).negate();
 		}
@@ -181,8 +181,8 @@ public class RustCastExpression extends UnaryExpression {
 	 */
 	private static Number cast(Object value, NumericType type) {
 		BigInteger min = min(type), max = max(type);
-		if (value instanceof Float || value instanceof Double) {
-			double d = ((Number) value).doubleValue();
+		if (value instanceof Double) {
+			double d = (Double) value;
 			if (Double.isNaN(d))
 				return 0;
 			if (Double.isInfinite(d))

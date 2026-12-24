@@ -13,4 +13,10 @@ public class RustLiterals extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testFloatLiterals() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-literals", "float-literals.rs");
+		perform(conf);
+	}
+
 }

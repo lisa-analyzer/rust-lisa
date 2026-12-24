@@ -192,7 +192,7 @@ public class RustFrontendUtilities {
 	/**
 	 * Yields the value of a literal: a {@link Boolean}, an integer (see
 	 * {@link #integerValue(String)}; a byte literal is the code of its
-	 * character), a {@link Float} (see {@link #floatValue(String)}), the code
+	 * character), a {@link Double} (see {@link #floatValue(String)}), the code
 	 * point of a character (see {@link #charValue(String)}) or a {@link String}
 	 * (see {@link #stringValue(String)}).
 	 * 
@@ -241,8 +241,8 @@ public class RustFrontendUtilities {
 		Object value = literalValue((LitContext) node);
 		if (!negated)
 			return value;
-		if (value instanceof Float)
-			return -(Float) value;
+		if (value instanceof Double)
+			return -(Double) value;
 		if (value instanceof Integer || value instanceof Long || value instanceof BigInteger)
 			return narrow(new BigInteger(value.toString()).negate());
 		return null;
@@ -263,16 +263,21 @@ public class RustFrontendUtilities {
 
 	/**
 	 * Yields the value of a float literal, with underscores and a type suffix
-	 * (e.g., {@code 1_000.5} or {@code 1.5f32}).
+	 * (e.g., {@code 1_000.5} or {@code 1.5f32}): the nearest {@code f32} to its
+	 * digits with the suffix {@code f32}, and the nearest {@code f64} otherwise
+	 * (e.g., {@code 16777217.0f32} is {@code 16777216}, while
+	 * {@code 16777217.0} is {@code 16777217}), as a literal without a suffix is
+	 * an {@code f64} unless its type is inferred otherwise.
 	 * 
 	 * @param literal the text of the literal
 	 * 
 	 * @return the value of the literal
 	 */
-	static public Float floatValue(String literal) {
+	static public Double floatValue(String literal) {
 		String suffix = floatSuffix(literal);
-		String digits = suffix == null ? literal : literal.substring(0, literal.length() - suffix.length());
-		return Float.parseFloat(digits.replace("_", ""));
+		String digits = (suffix == null ? literal : literal.substring(0, literal.length() - suffix.length()))
+				.replace("_", "");
+		return "f32".equals(suffix) ? (double) Float.parseFloat(digits) : Double.parseDouble(digits);
 	}
 
 	/**
