@@ -1,5 +1,6 @@
 package it.unipr.frontend.interprocedural;
 
+import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.analysis.AbstractDomain;
@@ -169,7 +170,9 @@ public class RustParameterAssigningStrategy implements ParameterAssigningStrateg
 		AnalysisState<A> result = state.bottomExecution();
 
 		for (SymbolicExpression exp : actual) {
-			exp = unscopePointer(exp, call);
+			// a literal without a suffix has the type of the formal (e.g.,
+			// 2.5 in f(2.5) with f(x: f32))
+			exp = RustTyper.typeLiterals(unscopePointer(exp, call), formal.getStaticType());
 			if (formal.getStaticType().isInMemoryType()) {
 				Variable formalVariable = new Variable(new ReferenceType(formal.getStaticType()),
 						formal.getName(), formal.getAnnotations(), formal.getLocation());

@@ -80,7 +80,9 @@ public class RustAddExpression extends BinaryExpression {
 							.lub(analysis
 									.smallStepSemantics(state,
 											new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
-													left, right, NumericNonOverflowingAdd.INSTANCE, getLocation()),
+													RustTyper.typeLiterals(left, rightType),
+													RustTyper.typeLiterals(right, leftType),
+													NumericNonOverflowingAdd.INSTANCE, getLocation()),
 											this));
 			}
 		return result;

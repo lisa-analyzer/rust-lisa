@@ -1,5 +1,7 @@
 package it.unipr.cfg;
 
+import it.unipr.cfg.type.numeric.floating.RustF32Type;
+import it.unipr.cfg.type.numeric.floating.RustF64Type;
 import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unipr.cfg.type.numeric.integer.signed.RustI32Type;
@@ -13,7 +15,15 @@ import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.BinaryExpression;
 import it.unive.lisa.symbolic.value.Constant;
+import it.unive.lisa.symbolic.value.UnaryExpression;
+import it.unive.lisa.symbolic.value.operator.AdditionOperator;
+import it.unive.lisa.symbolic.value.operator.DivisionOperator;
+import it.unive.lisa.symbolic.value.operator.MultiplicationOperator;
+import it.unive.lisa.symbolic.value.operator.RemainderOperator;
+import it.unive.lisa.symbolic.value.operator.SubtractionOperator;
+import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
 import it.unive.lisa.symbolic.value.operator.binary.TypeConv;
+import it.unive.lisa.symbolic.value.operator.unary.NumericNegation;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeTokenType;
 import it.unive.lisa.type.Untyped;
@@ -57,6 +67,44 @@ public class RustTyper {
 			return Untyped.INSTANCE;
 
 		return expr.getStaticType();
+	}
+
+	/**
+	 * Gives a floating point type to the literals without a suffix in the given
+	 * expression, which Rust infers from where the expression is (e.g.,
+	 * {@code 2.5} is an {@code f32} in {@code let x: f32 = 2.5;}, and in
+	 * {@code y + 2.5} with {@code y: f32}): the literals whose type is still to
+	 * be inferred, and the negations and the arithmetic operations on them
+	 * (e.g., {@code -2.5} and {@code 2.5 * 2.0}). The other expressions (e.g.,
+	 * a variable whose type is still to be inferred, whose value is already
+	 * computed) are kept.
+	 * 
+	 * @param expression the expression
+	 * @param type       the type of the expression, which is given only if it
+	 *                       is {@code f32} or {@code f64}
+	 * 
+	 * @return the expression whose literals without a suffix have the type
+	 */
+	public static SymbolicExpression typeLiterals(
+			SymbolicExpression expression,
+			Type type) {
+		if (!(type instanceof RustF32Type || type instanceof RustF64Type)
+				|| !(expression.getStaticType() instanceof RustUnconstrainedFloat))
+			return expression;
+		if (expression instanceof Constant constant)
+			return new Constant(type, constant.getValue(), constant.getCodeLocation());
+		if (expression instanceof UnaryExpression unary && unary.getOperator() == NumericNegation.INSTANCE)
+			return new UnaryExpression(type, typeLiterals(unary.getExpression(), type), unary.getOperator(),
+					unary.getCodeLocation());
+		if (expression instanceof BinaryExpression binary) {
+			BinaryOperator operator = binary.getOperator();
+			if (operator instanceof AdditionOperator || operator instanceof SubtractionOperator
+					|| operator instanceof MultiplicationOperator || operator instanceof DivisionOperator
+					|| operator instanceof RemainderOperator)
+				return new BinaryExpression(type, typeLiterals(binary.getLeft(), type),
+						typeLiterals(binary.getRight(), type), operator, binary.getCodeLocation());
+		}
+		return expression;
 	}
 
 	/**

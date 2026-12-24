@@ -55,4 +55,16 @@ public class RustNumericalTest extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testFloatExact() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-exact", "float-exact.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testFloatInference() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-inference", "float-inference.rs");
+		perform(conf);
+	}
+
 }

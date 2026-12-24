@@ -83,7 +83,9 @@ public class RustSubExpression extends BinaryExpression {
 							.lub(analysis
 									.smallStepSemantics(state,
 											new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
-													left, right, NumericNonOverflowingSub.INSTANCE, getLocation()),
+													RustTyper.typeLiterals(left, rightType),
+													RustTyper.typeLiterals(right, leftType),
+													NumericNonOverflowingSub.INSTANCE, getLocation()),
 											this));
 			}
 

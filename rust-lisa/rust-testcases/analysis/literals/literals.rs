@@ -9,7 +9,7 @@ fn main() {
 	let h = 0xFFFF_FFFF_FFFF_FFFFu64; // beyond 64 bits
 	let i = 7u128; // 7, u128
 	let j = 2.5e1; // 25
-	let k = 1_000.5_f32; // [1000, 1001], f32
+	let k = 1_000.5_f32; // 1000.5, f32
 	let l = b'a'; // 97, u8
 	let m = b'\xff'; // 255, u8
 	let n = 'q'; // 113

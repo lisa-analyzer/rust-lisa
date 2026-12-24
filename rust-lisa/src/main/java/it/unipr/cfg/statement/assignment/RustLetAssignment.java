@@ -1,5 +1,6 @@
 package it.unipr.cfg.statement.assignment;
 
+import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.expression.RustVariableRef;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.primitive.RustType;
@@ -83,6 +84,9 @@ public class RustLetAssignment extends BinaryExpression {
 			throws SemanticException {
 		Analysis<A, D> analysis = interprocedural.getAnalysis();
 
+		// a literal without a suffix has the declared type (e.g., 2.5 in let
+		// x: f32 = 2.5;)
+		right = RustTyper.typeLiterals(right, getLeft().getStaticType());
 		AnalysisState<A> assigned = analysis.assign(state, left, right, this);
 		if (left instanceof AllocationSite && getLeft() instanceof RustVariableRef) {
 			String name = ((RustVariableRef) getLeft()).getName();

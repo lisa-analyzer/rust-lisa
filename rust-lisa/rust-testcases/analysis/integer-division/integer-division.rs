@@ -33,6 +33,6 @@ fn main() {
     let mut v: i32 = 10;
     v /= 4; // 2
     let fl: f64 = 7.0;
-    let o = fl / 2.0; // 3.5, in [3, 4]
+    let o = fl / 2.0; // 3.5
     let r = 1;
 }

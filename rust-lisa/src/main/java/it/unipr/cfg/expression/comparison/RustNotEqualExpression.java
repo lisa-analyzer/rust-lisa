@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression.comparison;
 
+import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unipr.libraries.AutoDeref;
 import it.unive.lisa.analysis.AbstractDomain;
@@ -80,7 +81,9 @@ public class RustNotEqualExpression extends BinaryExpression {
 					result = result
 							.lub(analysis.smallStepSemantics(state,
 									new it.unive.lisa.symbolic.value.BinaryExpression(getStaticType(),
-											left, right, ComparisonNe.INSTANCE, getLocation()),
+											RustTyper.typeLiterals(left, rightType),
+											RustTyper.typeLiterals(right, leftType), ComparisonNe.INSTANCE,
+											getLocation()),
 									this));
 
 		return result;

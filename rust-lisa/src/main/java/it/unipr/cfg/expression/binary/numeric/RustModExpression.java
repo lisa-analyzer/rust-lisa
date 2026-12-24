@@ -83,7 +83,9 @@ public class RustModExpression extends BinaryExpression {
 							.lub(analysis
 									.smallStepSemantics(state,
 											new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
-													left, right, NumericNonOverflowingRem.INSTANCE, getLocation()),
+													RustTyper.typeLiterals(left, rightType),
+													RustTyper.typeLiterals(right, leftType),
+													NumericNonOverflowingRem.INSTANCE, getLocation()),
 											this));
 			}
 

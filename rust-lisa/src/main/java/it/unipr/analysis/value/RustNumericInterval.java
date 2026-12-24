@@ -1,5 +1,7 @@
 package it.unipr.analysis.value;
 
+import it.unipr.cfg.type.numeric.floating.RustF32Type;
+import it.unipr.cfg.type.numeric.floating.RustF64Type;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.SemanticOracle;
 import it.unive.lisa.analysis.nonrelational.value.ValueEnvironment;
@@ -8,6 +10,7 @@ import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.SymbolicExpression;
 import it.unive.lisa.symbolic.value.BinaryExpression;
 import it.unive.lisa.symbolic.value.Constant;
+import it.unive.lisa.symbolic.value.UnaryExpression;
 import it.unive.lisa.symbolic.value.operator.AdditionOperator;
 import it.unive.lisa.symbolic.value.operator.DivisionOperator;
 import it.unive.lisa.symbolic.value.operator.MultiplicationOperator;
@@ -20,12 +23,15 @@ import it.unive.lisa.symbolic.value.operator.binary.ComparisonGe;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonGt;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonLe;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonLt;
+import it.unive.lisa.symbolic.value.operator.unary.NumericNegation;
 import it.unive.lisa.type.Type;
+import it.unive.lisa.type.TypeTokenType;
 import it.unive.lisa.util.numeric.IntInterval;
 import it.unive.lisa.util.numeric.MathNumber;
 import it.unive.lisa.util.numeric.MathNumberConversionException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.math.RoundingMode;
 
 /**
@@ -37,26 +43,35 @@ import java.math.RoundingMode;
  * division by zero makes the program panic, so only the executions with the
  * other divisors go on (e.g., {@code 7 / k} is in {@code [1, 7]} with {@code k}
  * in {@code [0, 5]}, and the division of a value by {@code 0} is bottom). The
- * divisions of floating point values are the ones of LiSA, while their
- * remainders are bounded by the dividend and the divisor as the integer ones,
- * without being integers (e.g., {@code x % 2.0} is in {@code [0, 2]} with
- * {@code x} in {@code [7, 8]}). A floating point division by zero does not
- * panic: it is an infinity with the signs of the dividend and of the zero
- * (e.g., {@code 7.0 / 0.0} is infinity and {@code 7.0 / -0.0} is minus
- * infinity), or NaN ({@code 0.0 / 0.0}, as an infinity divided by another one),
- * and the remainder by zero, or of an infinity, is NaN. As NaN and the sign of
- * zero are not modeled, a floating point division by divisors that include
- * zero, or of an unbounded value by an unbounded divisor, is unknown, and so is
- * a floating point remainder by divisors that include zero, or of an unbounded
- * value. A floating point literal out of the range of its type, which is an
- * infinity, is unknown too. The sums, differences, products and quotients of
- * floating point values, and the conversions to them, are the exact ones
+ * floating point values are exact, while LiSA rounds their bounds to integers
+ * (e.g., {@code 0.5} is in {@code [0, 1]} in LiSA), and so are their sums,
+ * their differences, and the products and the quotients of single values (e.g.,
+ * {@code 0.1 * 3.0}), while the other products and quotients are the ones of
+ * LiSA. A floating point remainder is exact when the dividends have the same
+ * quotient by the divisor, rounded toward zero (e.g., {@code 7.5 % 2.0} is
+ * {@code 1.5}), and otherwise it is bounded by the dividend and the divisor as
+ * the integer one, without being an integer (e.g., {@code x % 2.0} is in
+ * {@code [0, 2]} with {@code x} in {@code [7, 8]}). A floating point division
+ * by zero does not panic: it is an infinity with the signs of the dividend and
+ * of the zero (e.g., {@code 7.0 / 0.0} is infinity and {@code 7.0 / -0.0} is
+ * minus infinity), or NaN ({@code 0.0 / 0.0}, as an infinity divided by another
+ * one), and the remainder by zero, or of an infinity, is NaN. As NaN and the
+ * sign of zero are not modeled, a floating point division by divisors that
+ * include zero, or of an unbounded value by an unbounded divisor, is unknown,
+ * and so is a floating point remainder by divisors that include zero, or of an
+ * unbounded value. A floating point literal out of the range of its type, which
+ * is an infinity, is unknown too. The sums, differences, products and quotients
+ * of floating point values, and the conversions to them, are the exact ones
  * rounded outward to the values of their types (e.g., {@code 1e16 + 1.0} is in
  * {@code [1e16, 1e16 + 2]} with {@code f64}, as {@code 1e16 + 1} is not an
  * {@code f64}, and {@code 16777217 as f32} is in {@code [16777216, 16777218]}),
  * as the bounds of a literal without a suffix are, whose type might be
- * {@code f32} or {@code f64} (e.g., {@code 16777217.0} is in
- * {@code [16777216, 16777218]}). Of the shifts, {@code x << k} is
+ * {@code f32} or {@code f64} when it is not inferred (e.g., {@code 16777217.0}
+ * is in {@code [16777216, 16777218]} in {@code let x = 16777217.0;}, while it
+ * is {@code 16777217} in {@code let x: f64 = 16777217.0;}, see
+ * {@link it.unipr.cfg.RustTyper#typeLiterals}). A conversion to an integer type
+ * rounds the value toward zero (e.g., {@code 2.5 as i32} is {@code 2}, and
+ * {@code -2.5 as i32} is {@code -2}). Of the shifts, {@code x << k} is
  * {@code x * 2^k}, and {@code x >> k} is {@code x / 2^k} rounded down (an
  * arithmetic shift, e.g., {@code 5 >> 1} is {@code 2} and {@code -5 >> 1} is
  * {@code -3}). A negative amount makes the program panic (in debug builds), so
@@ -70,9 +85,12 @@ import java.math.RoundingMode;
  * with {@code k} in {@code [0, +Inf]}). The shift of an unknown value, or by an
  * unknown amount, is unknown, as in LiSA. A strict comparison of integers
  * excludes its bound (e.g., {@code i < 1} gives {@code i <= 0}), while the one
- * of floating point values is assumed as the non-strict one (e.g.,
- * {@code x < 1.0} gives {@code x <= 1.0}, as it holds with {@code x} being
- * {@code 0.5}).
+ * of floating point values, which holds with values between the integers (e.g.,
+ * {@code x < 1.0} holds with {@code x} being {@code 0.5}), is assumed as the
+ * non-strict one, where a literal of {@code f32} or of {@code f64} is moved to
+ * the next value of its type (e.g., {@code x < 1.0} gives
+ * {@code x <= 0.9999999999999999} with {@code f64}, and {@code x <= 1.0} with
+ * the literal {@code 1.0} whose type is not inferred).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -82,6 +100,13 @@ public class RustNumericInterval extends Interval {
 	 * The widest amount of a shift whose power of two is computed.
 	 */
 	private static final int MAX_AMOUNT = 128;
+
+	/**
+	 * The digits of the bounds of a quotient of floating point values, far more
+	 * than the ones that tell the values of {@code f64} apart.
+	 */
+	private static final MathContext LOW_QUOTIENT = new MathContext(40, RoundingMode.FLOOR),
+			HIGH_QUOTIENT = new MathContext(40, RoundingMode.CEILING);
 
 	/**
 	 * Builds the interval domain.
@@ -95,18 +120,39 @@ public class RustNumericInterval extends Interval {
 			Constant constant,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
-		if (constant.getValue() instanceof Double value && (value.isInfinite() || value.isNaN()))
-			// a literal out of the range of its type is an infinity (e.g.,
-			// 1e400, which rustc denies by default), beyond the bounds of the
-			// intervals
-			return IntInterval.TOP;
-		IntInterval value = super.evalConstant(constant, pp, oracle);
+		IntInterval value;
+		if (constant.getValue() instanceof Double number) {
+			if (number.isInfinite() || number.isNaN())
+				// a literal out of the range of its type is an infinity (e.g.,
+				// 1e400, which rustc denies by default), beyond the bounds of
+				// the intervals
+				return IntInterval.TOP;
+			// the exact value of the literal, which LiSA rounds to integers
+			// (e.g., 0.5)
+			MathNumber exact = new MathNumber(new BigDecimal(number));
+			value = new IntInterval(exact, exact);
+		} else
+			value = super.evalConstant(constant, pp, oracle);
 		if (isFloatingPoint(constant.getStaticType()))
 			// a literal without a suffix might be an f32, whose nearest value
 			// to the literal might not be the f64 one (e.g., 16777217.0 is
 			// 16777216 as an f32)
 			return rounded(value, constant.getStaticType());
 		return value;
+	}
+
+	@Override
+	public IntInterval evalUnaryExpression(
+			UnaryExpression expression,
+			IntInterval arg,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		if (expression.getOperator() == NumericNegation.INSTANCE && !arg.isBottom() && !arg.isTop())
+			// exact, while LiSA rounds the bounds to integers (e.g., -0.5)
+			return new IntInterval(arg.getHigh().multiply(MathNumber.MINUS_ONE),
+					arg.getLow().multiply(MathNumber.MINUS_ONE));
+		return super.evalUnaryExpression(expression, arg, pp, oracle);
 	}
 
 	@Override
@@ -118,11 +164,29 @@ public class RustNumericInterval extends Interval {
 			SemanticOracle oracle)
 			throws SemanticException {
 		IntInterval converted = super.evalTypeConv(conv, left, right, pp, oracle);
-		if (isFloatingPoint(conv.getStaticType()))
+		// the type of the value is the one of the token
+		Type target = conv.getStaticType();
+		if (conv.getRight().getStaticType() instanceof TypeTokenType token && token.getTypes().size() == 1)
+			target = token.getTypes().iterator().next();
+		if (isFloatingPoint(target))
 			// a conversion to a floating point type rounds the value (e.g.,
 			// 16777217 as f32 is 16777216)
-			return rounded(converted, conv.getStaticType());
+			return rounded(converted, target);
+		if (target.isNumericType() && !converted.isBottom() && !converted.isTop())
+			// a conversion to an integer type truncates the value toward zero
+			// (e.g., 2.5 as i32 is 2, and -2.5 as i32 is -2)
+			return new IntInterval(truncated(converted.getLow()), truncated(converted.getHigh()));
 		return converted;
+	}
+
+	/**
+	 * Yields the given bound rounded toward zero.
+	 */
+	private static MathNumber truncated(
+			MathNumber bound) {
+		if (!bound.isFinite() || bound.getNumber().scale() <= 0)
+			return bound;
+		return new MathNumber(bound.getNumber().setScale(0, RoundingMode.DOWN));
 	}
 
 	@Override
@@ -151,13 +215,57 @@ public class RustNumericInterval extends Interval {
 		if ((operator == BitwiseShiftLeft.INSTANCE || operator == BitwiseShiftRight.INSTANCE)
 				&& !left.isTop() && !right.isTop())
 			return shift(left, right, operator == BitwiseShiftLeft.INSTANCE);
-		IntInterval result = super.evalBinaryExpression(expression, left, right, pp, oracle);
 		if (isFloatingPoint(type) && (operator instanceof AdditionOperator || operator instanceof SubtractionOperator
 				|| operator instanceof MultiplicationOperator || operator instanceof DivisionOperator))
 			// the exact result is rounded to a value of the type (e.g., 1e16 +
 			// 1.0 is 1e16 with f64), while a remainder is exact
-			return rounded(result, type);
-		return result;
+			return rounded(exact(expression, left, right, pp, oracle), type);
+		return super.evalBinaryExpression(expression, left, right, pp, oracle);
+	}
+
+	/**
+	 * Yields the exact sums, differences, products or quotients of the given
+	 * floating point values: the sums and the differences of all of them, and
+	 * the products and the quotients of single values (e.g., {@code 0.1 *
+	 * 3.0}), while the other products and quotients have their bounds rounded
+	 * outward to integers, as in LiSA, which lets loops converge. A quotient is
+	 * rounded outward when it has more digits than the bounds hold (e.g.,
+	 * {@code 1.0 / 3.0}).
+	 */
+	private IntInterval exact(
+			BinaryExpression expression,
+			IntInterval left,
+			IntInterval right,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		if (left.isBottom() || right.isBottom())
+			return IntInterval.BOTTOM;
+		if (left.isTop() || right.isTop())
+			return IntInterval.TOP;
+		BinaryOperator operator = expression.getOperator();
+		MathNumber low, high;
+		if (operator instanceof AdditionOperator) {
+			low = left.getLow().add(right.getLow());
+			high = left.getHigh().add(right.getHigh());
+		} else if (operator instanceof SubtractionOperator) {
+			low = left.getLow().subtract(right.getHigh());
+			high = left.getHigh().subtract(right.getLow());
+		} else if (left.isSingleton() && right.isSingleton() && left.getLow().isFinite()
+				&& right.getLow().isFinite()) {
+			BigDecimal x = left.getLow().getNumber(), y = right.getLow().getNumber();
+			if (operator instanceof MultiplicationOperator)
+				low = high = new MathNumber(x.multiply(y));
+			else {
+				// the divisor is not zero (see evalBinaryExpression)
+				low = new MathNumber(x.divide(y, LOW_QUOTIENT));
+				high = new MathNumber(x.divide(y, HIGH_QUOTIENT));
+			}
+		} else
+			return super.evalBinaryExpression(expression, left, right, pp, oracle);
+		if (low.isNaN() || high.isNaN())
+			return IntInterval.TOP;
+		return new IntInterval(low, high);
 	}
 
 	/**
@@ -241,15 +349,51 @@ public class RustNumericInterval extends Interval {
 		// integers even if n is unknown)
 		if ((operator == ComparisonLt.INSTANCE || operator == ComparisonGt.INSTANCE)
 				&& mayBeFloatingPoint(expression.getLeft(), src, oracle)
-				&& mayBeFloatingPoint(expression.getRight(), src, oracle))
+				&& mayBeFloatingPoint(expression.getRight(), src, oracle)) {
 			// LiSA refines a strict comparison by one (x < 1 gives x <= 0),
 			// which is wrong for floating point values (x < 1.0 holds with x
-			// being 0.5): it is assumed as the non-strict one
-			expression = new BinaryExpression(expression.getStaticType(), expression.getLeft(),
-					expression.getRight(), operator == ComparisonLt.INSTANCE ? ComparisonLe.INSTANCE
-							: ComparisonGe.INSTANCE,
-					expression.getCodeLocation());
+			// being 0.5): it is assumed as the non-strict one, with a literal
+			// moved to the next value of its type (x < c gives x <= c', with
+			// c' the largest value below c, and c < x gives c'' <= x, with c''
+			// the smallest value above c)
+			boolean lt = operator == ComparisonLt.INSTANCE;
+			expression = new BinaryExpression(expression.getStaticType(),
+					next(expression.getLeft(), lt, src, oracle), next(expression.getRight(), !lt, src, oracle),
+					lt ? ComparisonLe.INSTANCE : ComparisonGe.INSTANCE, expression.getCodeLocation());
+		}
 		return super.assumeBinaryExpression(environment, expression, src, dest, oracle);
+	}
+
+	/**
+	 * Yields the next value above ({@code up}) or below the given operand of a
+	 * strict comparison, if it is a floating point literal of {@code f32} or of
+	 * {@code f64} (e.g., {@code 0.5} gives {@code 0.49999999999999994} below it
+	 * with {@code f64}), and the operand otherwise (a literal whose type is
+	 * still to be inferred is not moved).
+	 */
+	private SymbolicExpression next(
+			SymbolicExpression operand,
+			boolean up,
+			ProgramPoint pp,
+			SemanticOracle oracle) {
+		if (!(operand instanceof Constant constant) || !(constant.getValue() instanceof Double))
+			return operand;
+		boolean single = constant.getStaticType() instanceof RustF32Type;
+		if (!single && !(constant.getStaticType() instanceof RustF64Type))
+			return operand;
+		IntInterval value = evalConstant(constant, pp, oracle);
+		if (value.isBottom() || value.isTop())
+			return operand;
+		try {
+			// the bounds of the literal are values of its type: the next value
+			// is the one above the low bound or below the high one
+			double bound = (up ? value.getLow() : value.getHigh()).toDouble();
+			double next = single ? (up ? Math.nextUp((float) bound) : Math.nextDown((float) bound))
+					: up ? Math.nextUp(bound) : Math.nextDown(bound);
+			return new Constant(constant.getStaticType(), next, constant.getCodeLocation());
+		} catch (MathNumberConversionException e) {
+			return operand;
+		}
 	}
 
 	/**
@@ -334,10 +478,11 @@ public class RustNumericInterval extends Interval {
 			return IntInterval.BOTTOM;
 
 		MathNumber low = value.getLow(), high = value.getHigh();
-		if (integral && from.compareTo(to) == 0 && from.isFinite() && low.isFinite() && high.isFinite()) {
-			// the dividends with the same quotient by the divisor are the
-			// remainders plus the same multiple of the divisor (e.g., [9, 11]
-			// % 4 is [1, 3])
+		if (from.compareTo(to) == 0 && from.isFinite() && low.isFinite() && high.isFinite()) {
+			// the dividends with the same quotient by the divisor, rounded
+			// toward zero, are the remainders plus the same multiple of the
+			// divisor (e.g., [9, 11] % 4 is [1, 3], and 7.5 % 2.0 is 1.5), as
+			// the floating point remainders are exact
 			MathNumber quotient = truncatedQuotient(low, from);
 			if (quotient.compareTo(truncatedQuotient(high, from)) == 0) {
 				MathNumber multiple = quotient.multiply(from);

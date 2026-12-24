@@ -18,6 +18,6 @@ fn main() {
 	let z: i64 = 5;
 	let o = z as i32; // 5
 	let fl = 3.7;
-	let p = fl as i32; // [3, 4]
-	let q = p + 1; // [4, 5]
+	let p = fl as i32; // 3
+	let q = p + 1; // 4
 }

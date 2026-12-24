@@ -2,8 +2,8 @@
 # or f64::abs(x)), also through references to them for abs. The classes are
 # named after their types, and they are added to a program when it refers to
 # them. A floating point literal whose type the analysis does not infer (e.g.,
-# 2.5 in let x: f32 = 2.5;) has the methods of f64. As for the other floating
-# point operations, NaN is not modeled.
+# 2.5 in let x = 2.5;, even if x is an f32) has the methods of f64. As for the
+# other floating point operations, NaN is not modeled.
 
 class f32:
 	# fn abs(self) -> f32

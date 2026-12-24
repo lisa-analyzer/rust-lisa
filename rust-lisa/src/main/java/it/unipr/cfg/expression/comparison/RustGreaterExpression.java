@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression.comparison;
 
+import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unipr.cfg.type.primitive.RustBooleanType;
@@ -77,7 +78,9 @@ public class RustGreaterExpression extends BinaryExpression {
 					result = result
 							.lub(analysis.smallStepSemantics(state,
 									new it.unive.lisa.symbolic.value.BinaryExpression(getStaticType(),
-											left, right, ComparisonGt.INSTANCE, getLocation()),
+											RustTyper.typeLiterals(left, rightType),
+											RustTyper.typeLiterals(right, leftType), ComparisonGt.INSTANCE,
+											getLocation()),
 									this));
 			}
 		return result;
