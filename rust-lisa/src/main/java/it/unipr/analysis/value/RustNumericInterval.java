@@ -6,6 +6,7 @@ import it.unive.lisa.analysis.numeric.Interval;
 import it.unive.lisa.program.cfg.ProgramPoint;
 import it.unive.lisa.symbolic.value.BinaryExpression;
 import it.unive.lisa.symbolic.value.operator.DivisionOperator;
+import it.unive.lisa.symbolic.value.operator.RemainderOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftLeft;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftRight;
@@ -18,25 +19,38 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 
 /**
- * The interval domain of LiSA, where the integer divisions and the shifts of
- * integers are the ones of Rust. An integer division is rounded toward zero
- * (e.g., {@code 7 / 2} is {@code 3} and {@code -7 / 2} is {@code -3}), and a
+ * The interval domain of LiSA, where the integer divisions, their remainders
+ * and the shifts of integers are the ones of Rust. An integer division is
+ * rounded toward zero (e.g., {@code 7 / 2} is {@code 3} and {@code -7 / 2} is
+ * {@code -3}), and its remainder has the sign of the dividend (e.g.,
+ * {@code 7 % 2} is {@code 1} and {@code -7 % 2} is {@code -1}). An integer
  * division by zero makes the program panic, so only the executions with the
  * other divisors go on (e.g., {@code 7 / k} is in {@code [1, 7]} with {@code k}
  * in {@code [0, 5]}, and the division of a value by {@code 0} is bottom). The
- * divisions of floating point values are the ones of LiSA. Of the shifts,
- * {@code x << k} is {@code x * 2^k}, and {@code x >> k} is {@code x / 2^k}
- * rounded down (an arithmetic shift, e.g., {@code 5 >> 1} is {@code 2} and
- * {@code -5 >> 1} is {@code -3}). A negative amount makes the program panic (in
- * debug builds), so only the executions with the other amounts go on, and the
- * shift of a value by amounts that are all negative is bottom. As integer
- * overflows are not modeled (integers are unbounded), an amount is not bounded
- * by the number of bits of the shifted integer: the powers of two are computed
- * up to the amount {@value #MAX_AMOUNT} (the bits of the widest Rust integers),
- * and beyond it a value is bounded by the limits of its shifts (e.g.,
- * {@code 5 >> k} is {@code 0} with {@code k} in {@code [200, 300]}, and it is
- * in {@code [0, 5]} with {@code k} in {@code [0, +Inf]}). The shift of an
- * unknown value, or by an unknown amount, is unknown, as in LiSA.
+ * divisions of floating point values are the ones of LiSA, while their
+ * remainders are bounded by the dividend and the divisor as the integer ones,
+ * without being integers (e.g., {@code x % 2.0} is in {@code [0, 2]} with
+ * {@code x} in {@code [7, 8]}). A floating point division by zero does not
+ * panic: it is an infinity with the signs of the dividend and of the zero
+ * (e.g., {@code 7.0 / 0.0} is infinity and {@code 7.0 / -0.0} is minus
+ * infinity), or NaN ({@code 0.0 / 0.0}, as an infinity divided by another one),
+ * and the remainder by zero, or of an infinity, is NaN. As NaN and the sign of
+ * zero are not modeled, a floating point division by divisors that include
+ * zero, or of an unbounded value by an unbounded divisor, is unknown, and so is
+ * a floating point remainder by divisors that include zero, or of an unbounded
+ * value. Of the shifts, {@code x << k} is {@code x * 2^k}, and {@code x >> k}
+ * is {@code x / 2^k} rounded down (an arithmetic shift, e.g., {@code 5 >> 1} is
+ * {@code 2} and {@code -5 >> 1} is {@code -3}). A negative amount makes the
+ * program panic (in debug builds), so only the executions with the other
+ * amounts go on, and the shift of a value by amounts that are all negative is
+ * bottom. As integer overflows are not modeled (integers are unbounded), an
+ * amount is not bounded by the number of bits of the shifted integer: the
+ * powers of two are computed up to the amount {@value #MAX_AMOUNT} (the bits of
+ * the widest Rust integers), and beyond it a value is bounded by the limits of
+ * its shifts (e.g., {@code 5 >> k} is {@code 0} with {@code k} in
+ * {@code [200, 300]}, and it is in {@code [0, 5]} with {@code k} in
+ * {@code [0, +Inf]}). The shift of an unknown value, or by an unknown amount,
+ * is unknown, as in LiSA.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -64,8 +78,18 @@ public class RustNumericInterval extends Interval {
 			throws SemanticException {
 		BinaryOperator operator = expression.getOperator();
 		Type type = expression.getStaticType();
-		if (operator instanceof DivisionOperator && type.isNumericType() && type.asNumericType().isIntegral())
+		boolean numeric = type.isNumericType(), integral = numeric && type.asNumericType().isIntegral();
+		if (operator instanceof DivisionOperator && integral)
 			return quotient(left, right);
+		if (operator instanceof DivisionOperator && numeric && !left.isBottom() && !right.isBottom()
+				&& (right.includes(IntInterval.ZERO) || (left.isInfinite() && right.isInfinite())))
+			// a floating point value divided by zero is an infinity, whose
+			// sign depends on the one of the zero (not modeled), or NaN (0.0 /
+			// 0.0, as an infinity divided by another one), which is not
+			// modeled
+			return IntInterval.TOP;
+		if (operator instanceof RemainderOperator && numeric)
+			return remainder(left, right, integral);
 		// the shift of an unknown value, or by an unknown amount, is unknown
 		if ((operator == BitwiseShiftLeft.INSTANCE || operator == BitwiseShiftRight.INSTANCE)
 				&& !left.isTop() && !right.isTop())
@@ -110,6 +134,52 @@ public class RustNumericInterval extends Interval {
 		if (low == null)
 			return IntInterval.TOP;
 		return new IntInterval(low, high);
+	}
+
+	/**
+	 * Yields the remainder of the division of the given values by the given
+	 * divisors, integers or floating point values, which has the sign of the
+	 * dividend.
+	 */
+	private static IntInterval remainder(
+			IntInterval value,
+			IntInterval divisor,
+			boolean integral) {
+		if (value.isBottom() || divisor.isBottom())
+			return IntInterval.BOTTOM;
+		if (!integral && (divisor.includes(IntInterval.ZERO) || value.isInfinite()))
+			// the floating point remainder by zero, or of an infinity, is NaN,
+			// which is not modeled
+			return IntInterval.TOP;
+
+		// the integer divisors are integers, and zero makes the program panic
+		MathNumber from = divisor.getLow(), to = divisor.getHigh();
+		if (integral) {
+			from = from.roundUp();
+			to = to.roundDown();
+		}
+		if (from.compareTo(to) > 0 || (from.isZero() && to.isZero()))
+			return IntInterval.BOTTOM;
+
+		MathNumber low = value.getLow(), high = value.getHigh();
+		if (integral && from.compareTo(to) == 0 && from.isFinite() && low.isFinite() && high.isFinite()) {
+			// the dividends with the same quotient by the divisor are the
+			// remainders plus the same multiple of the divisor (e.g., [9, 11]
+			// % 4 is [1, 3])
+			MathNumber quotient = truncatedQuotient(low, from);
+			if (quotient.compareTo(truncatedQuotient(high, from)) == 0) {
+				MathNumber multiple = quotient.multiply(from);
+				return new IntInterval(low.subtract(multiple), high.subtract(multiple));
+			}
+		}
+
+		// otherwise, a remainder has the sign of the dividend, it is not
+		// larger than the dividend in absolute value, and it is smaller than
+		// the divisor in absolute value (e.g., [-9, 6] % 4 is [-3, 3])
+		MathNumber largest = from.abs().max(to.abs());
+		MathNumber bound = integral ? largest.subtract(MathNumber.ONE) : largest;
+		return new IntInterval(low.min(MathNumber.ZERO).max(bound.multiply(MathNumber.MINUS_ONE)),
+				high.max(MathNumber.ZERO).min(bound));
 	}
 
 	/**

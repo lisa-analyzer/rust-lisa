@@ -35,11 +35,11 @@ public class RustLiSA {
 		Program program = RustFrontend.processFile(args[0]);
 
 		// field-sensitive point-based heap, intervals (with the integer
-		// divisions and the shifts of Rust) and inferred types, with the RTA
-		// call graph of Rust and a fully context-sensitive interprocedural
-		// analysis, that unrolls the recursive calls up to 200 frames and 1000
-		// calls for each function; calls to code that is not in the program
-		// return an unknown value
+		// divisions, remainders and shifts of Rust) and inferred types, with
+		// the RTA call graph of Rust and a fully context-sensitive
+		// interprocedural analysis, that unrolls the recursive calls up to 200
+		// frames and 1000 calls for each function; calls to code that is not
+		// in the program return an unknown value
 		DefaultConfiguration conf = new DefaultConfiguration();
 		conf.analysis = DefaultConfiguration.simpleDomain(
 				new RustPointBasedHeap(),

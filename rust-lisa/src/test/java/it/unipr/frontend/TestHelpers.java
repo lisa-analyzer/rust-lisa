@@ -33,7 +33,7 @@ public class TestHelpers {
 
 	/**
 	 * Configuration of the analysis tests: field-sensitive point-based heap,
-	 * intervals (with the integer divisions and the shifts of Rust, see
+	 * intervals (with the integer divisions, remainders and shifts of Rust, see
 	 * {@link RustNumericInterval}) and inferred types.
 	 *
 	 * @param testDir     the folder of the test, under {@code rust-testcases}

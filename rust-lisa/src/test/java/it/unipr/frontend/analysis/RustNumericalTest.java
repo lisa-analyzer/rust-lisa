@@ -5,7 +5,7 @@ import it.unipr.frontend.TestHelpers;
 import it.unive.lisa.util.testing.TestConfiguration;
 import org.junit.jupiter.api.Test;
 
-public class RustNumerical extends RustLiSATestExecutor {
+public class RustNumericalTest extends RustLiSATestExecutor {
 
 	@Test
 	public void testNumerical() {
@@ -28,6 +28,18 @@ public class RustNumerical extends RustLiSATestExecutor {
 	@Test
 	public void testIntegerDivision() {
 		TestConfiguration conf = TestHelpers.analysis("analysis/integer-division", "integer-division.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testRemainders() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/remainders", "remainders.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testFloatDivision() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-division", "float-division.rs");
 		perform(conf);
 	}
 
