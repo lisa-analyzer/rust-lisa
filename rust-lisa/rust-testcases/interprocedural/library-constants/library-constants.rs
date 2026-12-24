@@ -15,8 +15,8 @@ fn main() {
     let g = isize::MIN; // -9223372036854775808
     let h = LIMIT; // 2147483646
 
-    // a value that does not fit in 64 bits: an unknown value
-    let i = u64::MAX;
+    // a value beyond the ones of i64
+    let i = u64::MAX; // 18446744073709551615
 
     let k = process::id() as i32;
     let mut j = 0;

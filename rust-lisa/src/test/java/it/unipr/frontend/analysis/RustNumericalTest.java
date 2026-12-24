@@ -67,4 +67,22 @@ public class RustNumericalTest extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testFloatContexts() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/float-contexts", "float-contexts.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testIntegerInference() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/integer-inference", "integer-inference.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testRemainderRanges() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/remainder-ranges", "remainder-ranges.rs");
+		perform(conf);
+	}
+
 }

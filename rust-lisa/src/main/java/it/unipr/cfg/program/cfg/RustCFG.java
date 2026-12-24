@@ -5,6 +5,7 @@ import it.unipr.cfg.expression.literal.RustUnitLiteral;
 import it.unipr.cfg.expression.unary.RustDestructuringExpression;
 import it.unipr.cfg.expression.unary.RustTryExpression;
 import it.unipr.cfg.statement.assignment.RustLetAssignment;
+import it.unipr.cfg.statement.controlflow.RustReturn;
 import it.unipr.cfg.type.primitive.RustUnitType;
 import it.unipr.cfg.utils.keeper.RustReturnKeeper;
 import it.unive.lisa.program.cfg.CFG;
@@ -252,7 +253,7 @@ public class RustCFG extends CFG {
 					Expression value = ((RustReturnKeeper) stmt).getSubExpression();
 
 					if (!hasTryOperator(value))
-						toSwitchList.add(Pair.of(stmt, new Return(this, location, value)));
+						toSwitchList.add(Pair.of(stmt, new RustReturn(this, location, value)));
 					else {
 						// the residual of a ? operator must be caught by the
 						// statement containing it, that cannot be a return:
@@ -263,7 +264,7 @@ public class RustCFG extends CFG {
 						Assignment assign = new Assignment(this, value.getLocation(),
 								new VariableRef(this, value.getLocation(), name, type), value);
 						toSwitchList.add(Pair.of(stmt, assign));
-						yields.put(assign, new Return(this, location, new VariableRef(this, location, name, type)));
+						yields.put(assign, new RustReturn(this, location, new VariableRef(this, location, name, type)));
 					}
 				}
 

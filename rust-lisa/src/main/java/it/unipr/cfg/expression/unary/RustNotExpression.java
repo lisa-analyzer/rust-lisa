@@ -33,11 +33,14 @@ import java.math.BigInteger;
  * {@code i32}, and {@code 250} for a {@code u8}), also through references to
  * them (e.g., {@code !b}, with {@code b: &bool}, is {@code !*b}, see
  * {@link AutoDeref}), as Rust implements {@code Not} for the references to the
- * booleans and to the integers. The complement of an integer whose type is not
- * inferred (e.g., {@code !x} after {@code let x: u8 = 5;}, whose value is an
- * integer literal) is an unknown value, as it depends on the size and the
- * signedness of its type, and so is the result of any other type (e.g., a
- * struct implementing {@code Not}), as operator overloading is not modeled.
+ * booleans and to the integers. The complement of an integer literal takes the
+ * type inferred for it (e.g., {@code !x} is {@code 250} after
+ * {@code let x: u8 = 5;}, see {@link it.unipr.cfg.RustTyper#typeLiterals}),
+ * while the one of an integer whose type is not inferred (e.g., {@code !x}
+ * after {@code let x = 5;}, as a later use might make it a {@code u8}) is an
+ * unknown value, as it depends on the size and the signedness of its type, and
+ * so is the result of any other type (e.g., a struct implementing {@code Not}),
+ * as operator overloading is not modeled.
  * 
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  * @author <a href="mailto:simone.gazza@studenti.unipr.it">Simone Gazza</a>

@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_analysis_float-contexts_float-contexts.rs.main().graph.json", "f32_rust-testcases_analysis_float-contexts_float-contexts.rs.single().graph.json", "f64_rust-testcases_analysis_float-contexts_float-contexts.rs.early(bool_c).graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "3",
+    "duration" : "6ms",
+    "end" : "2026-12-24T18:36:25.549+01:00",
+    "expressions" : "62",
+    "files" : "3",
+    "globals" : "3",
+    "members" : "3",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-24T18:36:25.543+01:00",
+    "statements" : "26",
+    "units" : "2",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/analysis/float-contexts"
+  }
+}

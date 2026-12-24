@@ -8,7 +8,7 @@ fn half(x: f64) -> f64 {
 
 fn main() {
     let a: f64 = 16777217.0; // 16777217
-    let b: f32 = 16777217.0; // 16777216, between the nearest f32 values here
+    let b: f32 = 16777217.0; // 16777216, the nearest f32
     let c: f64 = -16777217.0; // -16777217
     let d: f64 = 16777216.0 + 1.0; // 16777217
     let z = 2.0f64;
@@ -20,6 +20,6 @@ fn main() {
     let p = half(16777217.0); // 8388608.5
     let mut q: f64 = 0.0;
     q = 16777217.0; // 16777217
-    let s = 16777217.0; // 16777217, an f32 or an f64 here
+    let s = 16777217.0; // 16777217, or 16777216 if it is an f32
     let r = 1;
 }

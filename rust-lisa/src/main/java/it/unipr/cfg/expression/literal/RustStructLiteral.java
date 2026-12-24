@@ -1,5 +1,6 @@
 package it.unipr.cfg.expression.literal;
 
+import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.composite.RustStructType;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
 import it.unive.lisa.analysis.AbstractDomain;
@@ -119,7 +120,10 @@ public class RustStructLiteral extends NaryExpression {
 					AnalysisState<A> accessedChildState = analysis.smallStepSemantics(startingState, child, pp);
 					for (SymbolicExpression childIdentifier : accessedChildState.getExecutionExpressions())
 						for (SymbolicExpression exprParam : params[i])
-							tmp = tmp.lub(analysis.assign(startingState, childIdentifier, exprParam, pp));
+							// a literal without a suffix has the type of the
+							// field (e.g., 2.5 in P { x: 2.5 } with x: f32)
+							tmp = tmp.lub(analysis.assign(startingState, childIdentifier,
+									RustTyper.typeLiterals(exprParam, accessedGlobal.getStaticType()), pp));
 
 					startingState = tmp;
 				} else

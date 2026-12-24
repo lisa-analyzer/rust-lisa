@@ -1,6 +1,8 @@
 package it.unipr.cfg.expression.literal;
 
 import it.unipr.cfg.RustTyper;
+import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
+import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -24,6 +26,8 @@ import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Rust array literal.
@@ -66,6 +70,7 @@ public class RustArrayLiteral extends NaryExpression {
 		AnalysisState<A> allocationState = analysis.smallStepSemantics(state, allocation, this);
 
 		ExpressionSet containerExprs = allocationState.getExecutionExpressions();
+		Type element = elementType(analysis, state, params);
 
 		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression container : containerExprs) {
@@ -85,7 +90,8 @@ public class RustArrayLiteral extends NaryExpression {
 				for (SymbolicExpression childIdentifier : accessedChildState.getExecutionExpressions())
 					for (SymbolicExpression exprParam : params[i])
 						tmp = tmp.lub(analysis.assign(startingState, childIdentifier,
-								RustTyper.type(exprParam, innerTypeCastTo, analysis, startingState, this),
+								RustTyper.type(RustTyper.typeLiterals(exprParam, element), innerTypeCastTo, analysis,
+										startingState, this),
 								this));
 
 				startingState = tmp;
@@ -95,6 +101,31 @@ public class RustArrayLiteral extends NaryExpression {
 		}
 
 		return result;
+	}
+
+	/**
+	 * Yields the type of the elements, which Rust infers for all of them: the
+	 * declared one (e.g., {@code f32} in
+	 * {@code let a: [f32; 2] = [1.5, 2.5];}), or the one of the elements whose
+	 * numeric type is known (e.g., {@code f32} in {@code [1.5f32, 2.5]}), if
+	 * any, so that the literals without a suffix have it (see
+	 * {@link RustTyper#typeLiterals}).
+	 */
+	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> Type elementType(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			ExpressionSet[] params)
+			throws SemanticException {
+		if (innerTypeCastTo.isNumericType())
+			return innerTypeCastTo;
+		Set<Type> known = new HashSet<>();
+		for (ExpressionSet param : params)
+			for (SymbolicExpression value : param)
+				for (Type type : analysis.getRuntimeTypesOf(state, value, this))
+					if (type.isNumericType() && !(type instanceof RustUnconstrainedInt)
+							&& !(type instanceof RustUnconstrainedFloat))
+						known.add(type);
+		return known.size() == 1 ? known.iterator().next() : Untyped.INSTANCE;
 	}
 
 	/**

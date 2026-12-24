@@ -80,8 +80,10 @@ public class RustXorBitwiseExpression extends BinaryExpression {
 				if (leftType.canBeAssignedTo(correctType) && rightType.canBeAssignedTo(correctType))
 					result = result
 							.lub(analysis.smallStepSemantics(state,
-									new it.unive.lisa.symbolic.value.BinaryExpression(leftType,
-											left, right, BitwiseXor.INSTANCE, getLocation()),
+									new it.unive.lisa.symbolic.value.BinaryExpression(correctType,
+											RustTyper.typeLiterals(left, rightType),
+											RustTyper.typeLiterals(right, leftType),
+											BitwiseXor.INSTANCE, getLocation()),
 									this));
 			}
 

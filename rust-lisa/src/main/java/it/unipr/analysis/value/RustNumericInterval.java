@@ -2,6 +2,7 @@ package it.unipr.analysis.value;
 
 import it.unipr.cfg.type.numeric.floating.RustF32Type;
 import it.unipr.cfg.type.numeric.floating.RustF64Type;
+import it.unipr.frontend.RustFrontendUtilities;
 import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.SemanticOracle;
 import it.unive.lisa.analysis.nonrelational.value.ValueEnvironment;
@@ -36,10 +37,16 @@ import java.math.RoundingMode;
 
 /**
  * The interval domain of LiSA, where the integer divisions, their remainders
- * and the shifts of integers are the ones of Rust. An integer division is
- * rounded toward zero (e.g., {@code 7 / 2} is {@code 3} and {@code -7 / 2} is
- * {@code -3}), and its remainder has the sign of the dividend (e.g.,
- * {@code 7 % 2} is {@code 1} and {@code -7 % 2} is {@code -1}). An integer
+ * and the shifts of integers are the ones of Rust, and the integers beyond the
+ * range of {@code long} (e.g., {@code u64::MAX}), which LiSA does not evaluate,
+ * are evaluated too. An integer division is rounded toward zero (e.g.,
+ * {@code 7 / 2} is {@code 3} and {@code -7 / 2} is {@code -3}), and its
+ * remainder has the sign of the dividend (e.g., {@code 7 % 2} is {@code 1} and
+ * {@code -7 % 2} is {@code -1}), where the remainders by up to
+ * {@value #MAX_DIVISORS} integer divisors are computed one by one (e.g.,
+ * {@code 7 % k} is in {@code [0, 3]} with {@code k} in {@code [1, 5]}), and a
+ * divisor above the dividend keeps it (e.g., {@code x % k} is {@code x} with
+ * {@code x} in {@code [3, 5]} and {@code k} in {@code [10, 20]}). An integer
  * division by zero makes the program panic, so only the executions with the
  * other divisors go on (e.g., {@code 7 / k} is in {@code [1, 7]} with {@code k}
  * in {@code [0, 5]}, and the division of a value by {@code 0} is bottom). The
@@ -49,26 +56,29 @@ import java.math.RoundingMode;
  * {@code 0.1 * 3.0}), while the other products and quotients are the ones of
  * LiSA. A floating point remainder is exact when the dividends have the same
  * quotient by the divisor, rounded toward zero (e.g., {@code 7.5 % 2.0} is
- * {@code 1.5}), and otherwise it is bounded by the dividend and the divisor as
- * the integer one, without being an integer (e.g., {@code x % 2.0} is in
- * {@code [0, 2]} with {@code x} in {@code [7, 8]}). A floating point division
- * by zero does not panic: it is an infinity with the signs of the dividend and
- * of the zero (e.g., {@code 7.0 / 0.0} is infinity and {@code 7.0 / -0.0} is
- * minus infinity), or NaN ({@code 0.0 / 0.0}, as an infinity divided by another
- * one), and the remainder by zero, or of an infinity, is NaN. As NaN and the
- * sign of zero are not modeled, a floating point division by divisors that
- * include zero, or of an unbounded value by an unbounded divisor, is unknown,
- * and so is a floating point remainder by divisors that include zero, or of an
- * unbounded value. A floating point literal out of the range of its type, which
- * is an infinity, is unknown too. The sums, differences, products and quotients
- * of floating point values, and the conversions to them, are the exact ones
+ * {@code 1.5}), and so is the one by divisors above the dividend, while
+ * otherwise it is bounded by the dividend and the divisor as the integer one,
+ * without being an integer (e.g., {@code x % 2.0} is in {@code [0, 2]} with
+ * {@code x} in {@code [7, 8]}). A floating point division by zero does not
+ * panic: it is an infinity with the signs of the dividend and of the zero
+ * (e.g., {@code 7.0 / 0.0} is infinity and {@code 7.0 / -0.0} is minus
+ * infinity), or NaN ({@code 0.0 / 0.0}, as an infinity divided by another one),
+ * and the remainder by zero, or of an infinity, is NaN. As NaN and the sign of
+ * zero are not modeled, a floating point division by divisors that include
+ * zero, or of an unbounded value by an unbounded divisor, is unknown, and so is
+ * a floating point remainder by divisors that include zero, or of an unbounded
+ * value. A floating point literal out of the range of its type, which is an
+ * infinity, is unknown too. The sums, differences, products and quotients of
+ * floating point values, and the conversions to them, are the exact ones
  * rounded outward to the values of their types (e.g., {@code 1e16 + 1.0} is in
  * {@code [1e16, 1e16 + 2]} with {@code f64}, as {@code 1e16 + 1} is not an
- * {@code f64}, and {@code 16777217 as f32} is in {@code [16777216, 16777218]}),
- * as the bounds of a literal without a suffix are, whose type might be
- * {@code f32} or {@code f64} when it is not inferred (e.g., {@code 16777217.0}
- * is in {@code [16777216, 16777218]} in {@code let x = 16777217.0;}, while it
- * is {@code 16777217} in {@code let x: f64 = 16777217.0;}, see
+ * {@code f64}, and {@code 16777217 as f32} is in {@code [16777216, 16777218]}).
+ * A literal is the nearest value of its type, and a literal without a suffix
+ * whose type is not inferred is between its nearest values of {@code f32} and
+ * of {@code f64} (e.g., {@code 16777217.0} is in {@code [16777216, 16777217]}
+ * in {@code let x = 16777217.0;}, while it is {@code 16777216} in
+ * {@code let x: f32 = 16777217.0;} and {@code 16777217} in
+ * {@code let x: f64 = 16777217.0;}, see
  * {@link it.unipr.cfg.RustTyper#typeLiterals}). A conversion to an integer type
  * rounds the value toward zero (e.g., {@code 2.5 as i32} is {@code 2}, and
  * {@code -2.5 as i32} is {@code -2}). Of the shifts, {@code x << k} is
@@ -102,6 +112,11 @@ public class RustNumericInterval extends Interval {
 	private static final int MAX_AMOUNT = 128;
 
 	/**
+	 * The most integer divisors whose remainders are computed one by one.
+	 */
+	private static final int MAX_DIVISORS = 1000;
+
+	/**
 	 * The digits of the bounds of a quotient of floating point values, far more
 	 * than the ones that tell the values of {@code f64} apart.
 	 */
@@ -120,6 +135,9 @@ public class RustNumericInterval extends Interval {
 			Constant constant,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
+		if (constant.getValue() instanceof BigDecimal literal)
+			// a literal without a suffix, whose value is exact
+			return nearest(literal, constant.getStaticType());
 		IntInterval value;
 		if (constant.getValue() instanceof Double number) {
 			if (number.isInfinite() || number.isNaN())
@@ -131,14 +149,43 @@ public class RustNumericInterval extends Interval {
 			// (e.g., 0.5)
 			MathNumber exact = new MathNumber(new BigDecimal(number));
 			value = new IntInterval(exact, exact);
+		} else if (constant.getValue() instanceof BigInteger integer) {
+			// an integer beyond the range of long (e.g., u64::MAX), which LiSA
+			// does not evaluate
+			MathNumber exact = new MathNumber(new BigDecimal(integer));
+			value = new IntInterval(exact, exact);
 		} else
 			value = super.evalConstant(constant, pp, oracle);
 		if (isFloatingPoint(constant.getStaticType()))
-			// a literal without a suffix might be an f32, whose nearest value
-			// to the literal might not be the f64 one (e.g., 16777217.0 is
-			// 16777216 as an f32)
+			// a value whose type might be f32 (e.g., a pattern) is rounded to
+			// its values
 			return rounded(value, constant.getStaticType());
 		return value;
+	}
+
+	/**
+	 * Yields the nearest value of the given type to the given literal without a
+	 * suffix: the one of {@code f32} or of {@code f64}, and either one if the
+	 * type is still to be inferred (e.g., {@code 16777217.0} is in
+	 * {@code [16777216, 16777217]}, as it is {@code 16777216} as an
+	 * {@code f32}).
+	 */
+	private static IntInterval nearest(
+			BigDecimal literal,
+			Type type) {
+		double f64 = RustFrontendUtilities.nearest(literal, false), f32 = RustFrontendUtilities.nearest(literal, true);
+		if (Double.isInfinite(f64) || (type instanceof RustF32Type && Double.isInfinite(f32)))
+			// beyond the range of its type, the literal is an infinity
+			// (denied by default), beyond the bounds of the intervals
+			return IntInterval.TOP;
+		MathNumber wide = new MathNumber(new BigDecimal(f64));
+		if (type instanceof RustF64Type)
+			return new IntInterval(wide, wide);
+		MathNumber single = Double.isInfinite(f32) ? (f32 > 0 ? MathNumber.PLUS_INFINITY : MathNumber.MINUS_INFINITY)
+				: new MathNumber(new BigDecimal(f32));
+		if (type instanceof RustF32Type)
+			return new IntInterval(single, single);
+		return new IntInterval(wide.min(single), wide.max(single));
 	}
 
 	@Override
@@ -376,7 +423,8 @@ public class RustNumericInterval extends Interval {
 			boolean up,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
-		if (!(operand instanceof Constant constant) || !(constant.getValue() instanceof Double))
+		if (!(operand instanceof Constant constant)
+				|| !(constant.getValue() instanceof Double || constant.getValue() instanceof BigDecimal))
 			return operand;
 		boolean single = constant.getStaticType() instanceof RustF32Type;
 		if (!single && !(constant.getStaticType() instanceof RustF64Type))
@@ -455,7 +503,9 @@ public class RustNumericInterval extends Interval {
 	/**
 	 * Yields the remainder of the division of the given values by the given
 	 * divisors, integers or floating point values, which has the sign of the
-	 * dividend.
+	 * dividend and does not depend on the one of the divisor: it is the
+	 * remainder of the absolute values, with the sign of the dividend (e.g.,
+	 * {@code -7 % -2} is {@code -(7 % 2)}).
 	 */
 	private static IntInterval remainder(
 			IntInterval value,
@@ -477,26 +527,94 @@ public class RustNumericInterval extends Interval {
 		if (from.compareTo(to) > 0 || (from.isZero() && to.isZero()))
 			return IntInterval.BOTTOM;
 
-		MathNumber low = value.getLow(), high = value.getHigh();
-		if (from.compareTo(to) == 0 && from.isFinite() && low.isFinite() && high.isFinite()) {
-			// the dividends with the same quotient by the divisor, rounded
-			// toward zero, are the remainders plus the same multiple of the
-			// divisor (e.g., [9, 11] % 4 is [1, 3], and 7.5 % 2.0 is 1.5), as
-			// the floating point remainders are exact
-			MathNumber quotient = truncatedQuotient(low, from);
-			if (quotient.compareTo(truncatedQuotient(high, from)) == 0) {
-				MathNumber multiple = quotient.multiply(from);
-				return new IntInterval(low.subtract(multiple), high.subtract(multiple));
-			}
-		}
+		// the absolute values of the divisors other than zero (the ones of
+		// the negative divisors and of the positive ones, which include 1 if
+		// both are there)
+		MathNumber smallest, largest = from.abs().max(to.abs());
+		if (from.compareTo(MathNumber.ZERO) > 0)
+			smallest = from;
+		else if (to.compareTo(MathNumber.ZERO) < 0)
+			smallest = to.abs();
+		else
+			smallest = MathNumber.ONE;
 
-		// otherwise, a remainder has the sign of the dividend, it is not
-		// larger than the dividend in absolute value, and it is smaller than
-		// the divisor in absolute value (e.g., [-9, 6] % 4 is [-3, 3])
-		MathNumber largest = from.abs().max(to.abs());
-		MathNumber bound = integral ? largest.subtract(MathNumber.ONE) : largest;
-		return new IntInterval(low.min(MathNumber.ZERO).max(bound.multiply(MathNumber.MINUS_ONE)),
-				high.max(MathNumber.ZERO).min(bound));
+		// the dividends that are not negative, and the opposite ones of the
+		// negative dividends (the integer ones are not above -1)
+		MathNumber low = value.getLow(), high = value.getHigh();
+		IntInterval result = IntInterval.BOTTOM;
+		if (high.compareTo(MathNumber.ZERO) >= 0)
+			result = hull(result, remainder(low.max(MathNumber.ZERO), high, smallest, largest, integral));
+		MathNumber nearest = high.multiply(MathNumber.MINUS_ONE).max(integral ? MathNumber.ONE : MathNumber.ZERO),
+				farthest = low.multiply(MathNumber.MINUS_ONE);
+		if (low.compareTo(MathNumber.ZERO) < 0 && nearest.compareTo(farthest) <= 0) {
+			IntInterval opposite = remainder(nearest, farthest, smallest, largest, integral);
+			if (!opposite.isBottom())
+				result = hull(result, new IntInterval(opposite.getHigh().multiply(MathNumber.MINUS_ONE),
+						opposite.getLow().multiply(MathNumber.MINUS_ONE)));
+		}
+		return result;
+	}
+
+	/**
+	 * Yields the remainder of the division of the dividends from {@code low} to
+	 * {@code high}, which are not negative, by the divisors from
+	 * {@code smallest} to {@code largest}, which are positive. A divisor above
+	 * every dividend keeps them (e.g., {@code [3, 5] % 10} is {@code [3, 5]}).
+	 * The others are taken one by one, if they are at most
+	 * {@value #MAX_DIVISORS} integers or a single value: the dividends with the
+	 * same quotient by a divisor, rounded toward zero, are the remainders plus
+	 * the same multiple of the divisor (e.g., {@code [9, 11] % 4} is
+	 * {@code [1, 3]}, and {@code 7.5 % 2.0} is {@code 1.5}, as the floating
+	 * point remainders are exact), while the remainders of the others go from
+	 * {@code 0} to the divisor (excluded), so that, for instance, {@code 7 % k}
+	 * is in {@code [0, 3]} with {@code k} in {@code [1, 5]}. Otherwise, a
+	 * remainder is smaller than the divisor, and not larger than the dividend
+	 * (e.g., {@code x % k} is in {@code [0, 4999]} with {@code k} in
+	 * {@code [1, 5000]} and {@code x} in {@code [0, 10000]}).
+	 */
+	private static IntInterval remainder(
+			MathNumber low,
+			MathNumber high,
+			MathNumber smallest,
+			MathNumber largest,
+			boolean integral) {
+		IntInterval result = IntInterval.BOTTOM;
+		if (largest.compareTo(high) > 0)
+			result = new IntInterval(low, high);
+
+		// the divisors that are not above every dividend
+		MathNumber to = largest.min(high);
+		if (smallest.compareTo(to) > 0)
+			return result;
+		boolean single = smallest.compareTo(to) == 0;
+		if (low.isFinite() && to.isFinite() && (single
+				|| (integral && to.subtract(smallest).compareTo(new MathNumber(MAX_DIVISORS)) < 0))) {
+			for (MathNumber d = smallest; d.compareTo(to) <= 0; d = d.add(MathNumber.ONE)) {
+				MathNumber quotient = truncatedQuotient(low, d);
+				if (quotient.compareTo(truncatedQuotient(high, d)) == 0) {
+					MathNumber multiple = quotient.multiply(d);
+					result = hull(result, new IntInterval(low.subtract(multiple), high.subtract(multiple)));
+				} else
+					result = hull(result, new IntInterval(MathNumber.ZERO, integral ? d.subtract(MathNumber.ONE) : d));
+				if (single)
+					break;
+			}
+			return result;
+		}
+		return hull(result, new IntInterval(MathNumber.ZERO, integral ? to.subtract(MathNumber.ONE) : to));
+	}
+
+	/**
+	 * Yields the smallest interval containing the given ones.
+	 */
+	private static IntInterval hull(
+			IntInterval first,
+			IntInterval second) {
+		if (first.isBottom())
+			return second;
+		if (second.isBottom())
+			return first;
+		return new IntInterval(first.getLow().min(second.getLow()), first.getHigh().max(second.getHigh()));
 	}
 
 	/**

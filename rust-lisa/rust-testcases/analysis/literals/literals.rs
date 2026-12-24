@@ -6,7 +6,7 @@ fn main() {
 	let e = 5u8; // 5, u8
 	let f = 0x_ff_i64; // 255, i64
 	let g = 3000000000; // 3000000000
-	let h = 0xFFFF_FFFF_FFFF_FFFFu64; // beyond 64 bits
+	let h = 0xFFFF_FFFF_FFFF_FFFFu64; // 18446744073709551615, beyond i64
 	let i = 7u128; // 7, u128
 	let j = 2.5e1; // 25
 	let k = 1_000.5_f32; // 1000.5, f32

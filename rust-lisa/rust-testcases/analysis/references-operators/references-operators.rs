@@ -48,10 +48,10 @@ fn main() {
     let m = !(5 as i32); // -6
     let n = !&(5 as u8); // 250
 
-    // the size of the type of an integer literal is not known: an unknown
-    // value
+    // an integer literal without a suffix has the type inferred for it (here
+    // u8, the declared one)
     let x: u8 = 5;
-    let o = !x;
+    let o = !x; // 250
 
     // a string literal is a &str, compared as it is
     let st = "abc";

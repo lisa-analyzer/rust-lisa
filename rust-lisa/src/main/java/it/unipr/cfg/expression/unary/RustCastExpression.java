@@ -1,7 +1,9 @@
 package it.unipr.cfg.expression.unary;
 
+import it.unipr.cfg.type.numeric.floating.RustF32Type;
 import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unipr.cfg.type.primitive.RustPointerType;
+import it.unipr.frontend.RustFrontendUtilities;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -143,7 +145,10 @@ public class RustCastExpression extends UnaryExpression {
 
 	/**
 	 * Yields the value of the given expression if it is a constant, or the
-	 * opposite of a numeric constant (e.g., {@code -1}).
+	 * opposite of a numeric constant (e.g., {@code -1}). The value of a float
+	 * literal without a suffix, which is exact, is the nearest one of its type,
+	 * {@code f64} if it is not inferred, as the cast does not constrain it
+	 * (e.g., {@code 16777217.0 as i32} is {@code 16777217}).
 	 * 
 	 * @param expr the expression
 	 * 
@@ -152,13 +157,12 @@ public class RustCastExpression extends UnaryExpression {
 	 */
 	private static Object constantValue(SymbolicExpression expr) {
 		if (expr instanceof Constant)
-			return ((Constant) expr).getValue();
+			return nearest((Constant) expr);
 
 		if (expr instanceof it.unive.lisa.symbolic.value.UnaryExpression
 				&& ((it.unive.lisa.symbolic.value.UnaryExpression) expr).getOperator() == NumericNegation.INSTANCE
 				&& ((it.unive.lisa.symbolic.value.UnaryExpression) expr).getExpression() instanceof Constant) {
-			Object value = ((Constant) ((it.unive.lisa.symbolic.value.UnaryExpression) expr).getExpression())
-					.getValue();
+			Object value = nearest((Constant) ((it.unive.lisa.symbolic.value.UnaryExpression) expr).getExpression());
 			if (value instanceof Double)
 				return -(Double) value;
 			if (value instanceof Integer || value instanceof Long || value instanceof BigInteger)
@@ -166,6 +170,16 @@ public class RustCastExpression extends UnaryExpression {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Yields the value of the given constant, where the exact value of a float
+	 * literal without a suffix is the nearest one of its type.
+	 */
+	private static Object nearest(Constant constant) {
+		if (constant.getValue() instanceof BigDecimal exact)
+			return RustFrontendUtilities.nearest(exact, constant.getStaticType() instanceof RustF32Type);
+		return constant.getValue();
 	}
 
 	/**

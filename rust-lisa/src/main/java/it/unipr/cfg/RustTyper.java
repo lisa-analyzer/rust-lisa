@@ -22,6 +22,11 @@ import it.unive.lisa.symbolic.value.operator.MultiplicationOperator;
 import it.unive.lisa.symbolic.value.operator.RemainderOperator;
 import it.unive.lisa.symbolic.value.operator.SubtractionOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseAnd;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseOr;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftLeft;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftRight;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseXor;
 import it.unive.lisa.symbolic.value.operator.binary.TypeConv;
 import it.unive.lisa.symbolic.value.operator.unary.NumericNegation;
 import it.unive.lisa.type.Type;
@@ -70,26 +75,34 @@ public class RustTyper {
 	}
 
 	/**
-	 * Gives a floating point type to the literals without a suffix in the given
+	 * Gives a numeric type to the literals without a suffix in the given
 	 * expression, which Rust infers from where the expression is (e.g.,
-	 * {@code 2.5} is an {@code f32} in {@code let x: f32 = 2.5;}, and in
+	 * {@code 2.5} is an {@code f32} in {@code let x: f32 = 2.5;}, {@code 5} is
+	 * a {@code u8} in {@code let x: u8 = 5;}, and both are typed in
 	 * {@code y + 2.5} with {@code y: f32}): the literals whose type is still to
 	 * be inferred, and the negations and the arithmetic operations on them
-	 * (e.g., {@code -2.5} and {@code 2.5 * 2.0}). The other expressions (e.g.,
-	 * a variable whose type is still to be inferred, whose value is already
-	 * computed) are kept.
+	 * (e.g., {@code -2.5} and {@code 2.5 * 2.0}), and also the bitwise ones on
+	 * integers (e.g., {@code 1 << 40} and {@code 0xF0 | 0x0F}, where the amount
+	 * of a shift keeps its type). The other expressions (e.g., a variable whose
+	 * type is still to be inferred, whose value is already computed) are kept.
 	 * 
 	 * @param expression the expression
 	 * @param type       the type of the expression, which is given only if it
-	 *                       is {@code f32} or {@code f64}
+	 *                       is a floating point type ({@code f32} or
+	 *                       {@code f64}) to a floating point literal, or an
+	 *                       integer type (e.g., {@code u8}) to an integer one
 	 * 
 	 * @return the expression whose literals without a suffix have the type
 	 */
 	public static SymbolicExpression typeLiterals(
 			SymbolicExpression expression,
 			Type type) {
-		if (!(type instanceof RustF32Type || type instanceof RustF64Type)
-				|| !(expression.getStaticType() instanceof RustUnconstrainedFloat))
+		boolean floating = type instanceof RustF32Type || type instanceof RustF64Type;
+		boolean integral = type.isNumericType() && type.asNumericType().isIntegral()
+				&& !(type instanceof RustUnconstrainedInt);
+		Type literal = expression.getStaticType();
+		if (!(floating && literal instanceof RustUnconstrainedFloat)
+				&& !(integral && literal instanceof RustUnconstrainedInt))
 			return expression;
 		if (expression instanceof Constant constant)
 			return new Constant(type, constant.getValue(), constant.getCodeLocation());
@@ -98,11 +111,16 @@ public class RustTyper {
 					unary.getCodeLocation());
 		if (expression instanceof BinaryExpression binary) {
 			BinaryOperator operator = binary.getOperator();
+			SymbolicExpression right = binary.getRight();
 			if (operator instanceof AdditionOperator || operator instanceof SubtractionOperator
 					|| operator instanceof MultiplicationOperator || operator instanceof DivisionOperator
-					|| operator instanceof RemainderOperator)
-				return new BinaryExpression(type, typeLiterals(binary.getLeft(), type),
-						typeLiterals(binary.getRight(), type), operator, binary.getCodeLocation());
+					|| operator instanceof RemainderOperator || (integral && (operator == BitwiseAnd.INSTANCE
+							|| operator == BitwiseOr.INSTANCE || operator == BitwiseXor.INSTANCE)))
+				right = typeLiterals(right, type);
+			else if (!integral || (operator != BitwiseShiftLeft.INSTANCE && operator != BitwiseShiftRight.INSTANCE))
+				return expression;
+			return new BinaryExpression(type, typeLiterals(binary.getLeft(), type), right, operator,
+					binary.getCodeLocation());
 		}
 		return expression;
 	}
