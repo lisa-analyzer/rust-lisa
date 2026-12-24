@@ -2983,7 +2983,9 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), type,
 						exprs.toArray(new Expression[0]));
 
-			} else if (ctx.expr() != null) {
+			} else if (!ctx.expr().isEmpty()) {
+				// [element; length] (the list of expressions is empty, and
+				// not null, in the empty array [])
 				Expression element = visitExpr(ctx.expr(0));
 
 				// TODO considering only integer literal here

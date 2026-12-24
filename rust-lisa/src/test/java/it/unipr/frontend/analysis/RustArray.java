@@ -24,4 +24,10 @@ public class RustArray extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/array-loops", "array-loops.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testEmptyArrays() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/empty-arrays", "empty-arrays.rs");
+		perform(conf);
+	}
 }
