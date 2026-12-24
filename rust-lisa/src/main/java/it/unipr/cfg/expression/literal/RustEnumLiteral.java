@@ -1,6 +1,10 @@
 package it.unipr.cfg.expression.literal;
 
+import it.unipr.cfg.RustTyper;
+import it.unipr.cfg.type.composite.RustStructType;
+import it.unipr.cfg.type.composite.RustTupleType;
 import it.unipr.cfg.type.composite.enums.RustEnumType;
+import it.unipr.cfg.type.composite.enums.RustEnumVariant;
 import it.unipr.cfg.type.numeric.integer.signed.RustIsizeType;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
@@ -10,6 +14,7 @@ import it.unive.lisa.analysis.SemanticException;
 import it.unive.lisa.analysis.StatementStore;
 import it.unive.lisa.interprocedural.InterproceduralAnalysis;
 import it.unive.lisa.lattices.ExpressionSet;
+import it.unive.lisa.program.Global;
 import it.unive.lisa.program.cfg.CFG;
 import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.program.cfg.ProgramPoint;
@@ -26,6 +31,7 @@ import it.unive.lisa.symbolic.value.GlobalVariable;
 import it.unive.lisa.symbolic.value.Identifier;
 import it.unive.lisa.symbolic.value.Variable;
 import it.unive.lisa.type.ReferenceType;
+import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -139,15 +145,35 @@ public class RustEnumLiteral extends NaryExpression {
 			AnalysisState<A> current = assign(allocated, variant(deref, location), index, analysis, this);
 			for (int i = 0; i < params.length; i++) {
 				AccessChild child = child(deref, fields != null ? fields[i] : i + "", fields != null, location);
+				// a literal without a suffix has the declared type of the
+				// payload (e.g., 2.5 in Shape::Circle(2.5) with Circle(f32))
+				Type declared = payloadType(type.getUnit().getVariant(variant), i);
 				AnalysisState<A> tmp = state.bottomExecution();
 				for (SymbolicExpression value : params[i])
-					tmp = tmp.lub(assign(current, child, value, analysis, this));
+					tmp = tmp.lub(assign(current, child, RustTyper.typeLiterals(value, declared), analysis, this));
 				current = tmp;
 			}
 
 			result = result.lub(analysis.smallStepSemantics(current, ref, this));
 		}
 		return result;
+	}
+
+	/**
+	 * Yields the declared type of the payload of the given variant at the given
+	 * position (e.g., {@code f32} in {@code Circle(f32)}), or {@link Untyped}
+	 * if it is not known.
+	 */
+	private Type payloadType(
+			RustEnumVariant declared,
+			int i) {
+		if (declared instanceof RustTupleType tuple && fields == null && i < tuple.getTypes().size())
+			return tuple.getTypes().get(i);
+		if (declared instanceof RustStructType struct && fields != null)
+			for (Global field : struct.getUnit().getInstanceGlobals(false))
+				if (field.getName().equals(fields[i]))
+					return field.getStaticType();
+		return Untyped.INSTANCE;
 	}
 
 	private static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> assign(

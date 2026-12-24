@@ -18,8 +18,11 @@ import it.unive.lisa.symbolic.value.operator.MultiplicationOperator;
 import it.unive.lisa.symbolic.value.operator.RemainderOperator;
 import it.unive.lisa.symbolic.value.operator.SubtractionOperator;
 import it.unive.lisa.symbolic.value.operator.binary.BinaryOperator;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseAnd;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseOr;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftLeft;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftRight;
+import it.unive.lisa.symbolic.value.operator.binary.BitwiseXor;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonGe;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonGt;
 import it.unive.lisa.symbolic.value.operator.binary.ComparisonLe;
@@ -34,6 +37,8 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The interval domain of LiSA, where the integer divisions, their remainders
@@ -81,26 +86,31 @@ import java.math.RoundingMode;
  * {@code let x: f64 = 16777217.0;}, see
  * {@link it.unipr.cfg.RustTyper#typeLiterals}). A conversion to an integer type
  * rounds the value toward zero (e.g., {@code 2.5 as i32} is {@code 2}, and
- * {@code -2.5 as i32} is {@code -2}). Of the shifts, {@code x << k} is
- * {@code x * 2^k}, and {@code x >> k} is {@code x / 2^k} rounded down (an
- * arithmetic shift, e.g., {@code 5 >> 1} is {@code 2} and {@code -5 >> 1} is
- * {@code -3}). A negative amount makes the program panic (in debug builds), so
- * only the executions with the other amounts go on, and the shift of a value by
- * amounts that are all negative is bottom. As integer overflows are not modeled
- * (integers are unbounded), an amount is not bounded by the number of bits of
- * the shifted integer: the powers of two are computed up to the amount
- * {@value #MAX_AMOUNT} (the bits of the widest Rust integers), and beyond it a
- * value is bounded by the limits of its shifts (e.g., {@code 5 >> k} is
- * {@code 0} with {@code k} in {@code [200, 300]}, and it is in {@code [0, 5]}
- * with {@code k} in {@code [0, +Inf]}). The shift of an unknown value, or by an
- * unknown amount, is unknown, as in LiSA. A strict comparison of integers
- * excludes its bound (e.g., {@code i < 1} gives {@code i <= 0}), while the one
- * of floating point values, which holds with values between the integers (e.g.,
- * {@code x < 1.0} holds with {@code x} being {@code 0.5}), is assumed as the
- * non-strict one, where a literal of {@code f32} or of {@code f64} is moved to
- * the next value of its type (e.g., {@code x < 1.0} gives
- * {@code x <= 0.9999999999999999} with {@code f64}, and {@code x <= 1.0} with
- * the literal {@code 1.0} whose type is not inferred).
+ * {@code -2.5 as i32} is {@code -2}). The bitwise and, or and xor of integers
+ * are the ones of two's complement, exact on single values (e.g.,
+ * {@code 0xF0 | 0x0F} is {@code 255}) and bounded otherwise (e.g.,
+ * {@code x & 0xFF} is in {@code [0, 255]} with any {@code x}), while the bounds
+ * of LiSA might exclude some of them (e.g., {@code -2 & -3} is {@code -4},
+ * below both). Of the shifts, {@code x << k} is {@code x * 2^k}, and
+ * {@code x >> k} is {@code x / 2^k} rounded down (an arithmetic shift, e.g.,
+ * {@code 5 >> 1} is {@code 2} and {@code -5 >> 1} is {@code -3}). A negative
+ * amount makes the program panic (in debug builds), so only the executions with
+ * the other amounts go on, and the shift of a value by amounts that are all
+ * negative is bottom. As integer overflows are not modeled (integers are
+ * unbounded), an amount is not bounded by the number of bits of the shifted
+ * integer: the powers of two are computed up to the amount {@value #MAX_AMOUNT}
+ * (the bits of the widest Rust integers), and beyond it a value is bounded by
+ * the limits of its shifts (e.g., {@code 5 >> k} is {@code 0} with {@code k} in
+ * {@code [200, 300]}, and it is in {@code [0, 5]} with {@code k} in
+ * {@code [0, +Inf]}). The shift of an unknown value, or by an unknown amount,
+ * is unknown, as in LiSA. A strict comparison of integers excludes its bound
+ * (e.g., {@code i < 1} gives {@code i <= 0}), while the one of floating point
+ * values, which holds with values between the integers (e.g., {@code x < 1.0}
+ * holds with {@code x} being {@code 0.5}), is assumed as the non-strict one,
+ * where a literal of {@code f32} or of {@code f64} is moved to the next value
+ * of its type (e.g., {@code x < 1.0} gives {@code x <= 0.9999999999999999} with
+ * {@code f64}, and {@code x <= 1.0} with the literal {@code 1.0} whose type is
+ * not inferred).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -258,6 +268,8 @@ public class RustNumericInterval extends Interval {
 			return IntInterval.TOP;
 		if (operator instanceof RemainderOperator && numeric)
 			return remainder(left, right, integral);
+		if (operator == BitwiseAnd.INSTANCE || operator == BitwiseOr.INSTANCE || operator == BitwiseXor.INSTANCE)
+			return bitwise(left, right, operator);
 		// the shift of an unknown value, or by an unknown amount, is unknown
 		if ((operator == BitwiseShiftLeft.INSTANCE || operator == BitwiseShiftRight.INSTANCE)
 				&& !left.isTop() && !right.isTop())
@@ -633,6 +645,122 @@ public class RustNumericInterval extends Interval {
 		if (value.isInfinite())
 			return value.isPositive() == divisor.isPositive() ? MathNumber.PLUS_INFINITY : MathNumber.MINUS_INFINITY;
 		return new MathNumber(value.getNumber().divide(divisor.getNumber(), 0, RoundingMode.DOWN));
+	}
+
+	/**
+	 * Yields the bitwise and, or or xor of the given integers, in two's
+	 * complement: the exact one of single values (e.g., {@code 0xF0 | 0x0F} is
+	 * {@code 255}, and {@code -2 & -3} is {@code -4}), and otherwise the one of
+	 * the negative values and of the ones that are not negative, apart, where
+	 * the and of values that are not negative is not above any of them, their
+	 * or is not below any of them, and their or and their xor are below the
+	 * next power of two of the largest one (e.g., {@code x & 0xFF} is in
+	 * {@code [0, 255]} with any {@code x}, and {@code x | 1} is in
+	 * {@code [1, 15]} with {@code x} in {@code [0, 10]}). The negative values
+	 * are the complements ({@code !y}, that is, {@code -y - 1}) of values that
+	 * are not negative (e.g., {@code x & y} is {@code !(!x | !y)} with both
+	 * negative).
+	 */
+	private static IntInterval bitwise(
+			IntInterval left,
+			IntInterval right,
+			BinaryOperator operator) {
+		if (left.isBottom() || right.isBottom())
+			return IntInterval.BOTTOM;
+		MathNumber[] x = { left.getLow().roundDown(), left.getHigh().roundUp() },
+				y = { right.getLow().roundDown(), right.getHigh().roundUp() };
+		if (x[0].isFinite() && y[0].isFinite() && x[0].equals(x[1]) && y[0].equals(y[1])) {
+			BigInteger a = x[0].getNumber().toBigInteger(), b = y[0].getNumber().toBigInteger();
+			BigInteger result = operator == BitwiseAnd.INSTANCE ? a.and(b)
+					: operator == BitwiseOr.INSTANCE ? a.or(b) : a.xor(b);
+			MathNumber exact = new MathNumber(new BigDecimal(result));
+			return new IntInterval(exact, exact);
+		}
+
+		IntInterval result = IntInterval.BOTTOM;
+		for (MathNumber[] a : signs(x))
+			for (MathNumber[] b : signs(y)) {
+				boolean negativeA = a[1].compareTo(MathNumber.ZERO) < 0,
+						negativeB = b[1].compareTo(MathNumber.ZERO) < 0;
+				IntInterval part;
+				if (!negativeA && !negativeB)
+					part = notNegative(a, b, operator);
+				else if (negativeA && negativeB)
+					// x ^ y is !x ^ !y, x & y is !(!x | !y), and x | y is !(!x
+					// & !y)
+					part = operator == BitwiseXor.INSTANCE
+							? notNegative(complement(a), complement(b), operator)
+							: complement(notNegative(complement(a), complement(b),
+									operator == BitwiseAnd.INSTANCE ? BitwiseOr.INSTANCE : BitwiseAnd.INSTANCE));
+				else {
+					MathNumber[] negative = negativeA ? a : b, other = negativeA ? b : a;
+					if (operator == BitwiseAnd.INSTANCE)
+						// some of the bits of the one that is not negative
+						part = new IntInterval(MathNumber.ZERO, other[1]);
+					else if (operator == BitwiseOr.INSTANCE)
+						// some bits set in the negative one
+						part = new IntInterval(negative[0], MathNumber.MINUS_ONE);
+					else
+						// x ^ y is !(!x ^ y)
+						part = complement(notNegative(complement(negative), other, operator));
+				}
+				result = hull(result, part);
+			}
+		return result;
+	}
+
+	/**
+	 * Yields the bounds of the negative values and the ones of the values that
+	 * are not negative, of the given bounds.
+	 */
+	private static List<MathNumber[]> signs(
+			MathNumber[] bounds) {
+		List<MathNumber[]> parts = new ArrayList<>();
+		if (bounds[0].compareTo(MathNumber.ZERO) < 0)
+			parts.add(new MathNumber[] { bounds[0], bounds[1].min(MathNumber.MINUS_ONE) });
+		if (bounds[1].compareTo(MathNumber.ZERO) >= 0)
+			parts.add(new MathNumber[] { bounds[0].max(MathNumber.ZERO), bounds[1] });
+		return parts;
+	}
+
+	/**
+	 * Yields the bitwise and, or or xor of the given integers, that are not
+	 * negative.
+	 */
+	private static IntInterval notNegative(
+			MathNumber[] x,
+			MathNumber[] y,
+			BinaryOperator operator) {
+		if (operator == BitwiseAnd.INSTANCE)
+			return new IntInterval(MathNumber.ZERO, x[1].min(y[1]));
+		// below the next power of two of the largest value
+		MathNumber largest = x[1].max(y[1]);
+		MathNumber bound = largest.isInfinite() ? MathNumber.PLUS_INFINITY
+				: new MathNumber(new BigDecimal(BigInteger.ONE
+						.shiftLeft(largest.getNumber().toBigInteger().bitLength()).subtract(BigInteger.ONE)));
+		if (operator == BitwiseOr.INSTANCE)
+			return new IntInterval(x[0].max(y[0]), bound);
+		return new IntInterval(MathNumber.ZERO, bound);
+	}
+
+	/**
+	 * Yields the bounds of the complements ({@code !x}, that is,
+	 * {@code -x - 1}) of the integers between the given bounds.
+	 */
+	private static MathNumber[] complement(
+			MathNumber[] bounds) {
+		return new MathNumber[] { bounds[1].multiply(MathNumber.MINUS_ONE).subtract(MathNumber.ONE),
+				bounds[0].multiply(MathNumber.MINUS_ONE).subtract(MathNumber.ONE) };
+	}
+
+	/**
+	 * Yields the complements ({@code !x}, that is, {@code -x - 1}) of the
+	 * integers of the given interval.
+	 */
+	private static IntInterval complement(
+			IntInterval value) {
+		MathNumber[] bounds = complement(new MathNumber[] { value.getLow(), value.getHigh() });
+		return new IntInterval(bounds[0], bounds[1]);
 	}
 
 	/**

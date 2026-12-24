@@ -12,4 +12,10 @@ public class RustArray extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/array", "array.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testArrayCopies() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/array-copies", "array-copies.rs");
+		perform(conf);
+	}
 }

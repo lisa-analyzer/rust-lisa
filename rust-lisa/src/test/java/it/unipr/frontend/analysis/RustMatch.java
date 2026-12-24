@@ -18,4 +18,10 @@ public class RustMatch extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/destructuring", "destructuring.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testEnumPayloads() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/enum-payloads", "enum-payloads.rs");
+		perform(conf);
+	}
 }

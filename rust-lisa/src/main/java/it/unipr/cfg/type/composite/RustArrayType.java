@@ -65,7 +65,6 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 	 */
 	private final Type contentType;
 	private final Integer length;
-	private boolean copiable = false;
 
 	/**
 	 * Construct the {@link RustArrayType} object.
@@ -178,16 +177,12 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 	}
 
 	/**
-	 * Sets if the type is copiable or not.
-	 * 
-	 * @param copiable if the type is copiable
+	 * {@inheritDoc} An array can be copied if its elements can (e.g.,
+	 * {@code [i32; 3]}, which is then not moved by {@code let v = w;} or by
+	 * {@code for e in w}, while {@code [String; 3]} is moved).
 	 */
-	public void setCopiable(boolean copiable) {
-		this.copiable = copiable;
-	}
-
 	@Override
 	public boolean isCopiable() {
-		return copiable;
+		return contentType instanceof RustType && ((RustType) contentType).isCopiable();
 	}
 }
