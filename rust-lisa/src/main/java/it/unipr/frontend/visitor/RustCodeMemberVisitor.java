@@ -1683,13 +1683,16 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 		if (ctx.pat_lit() != null)
 			return visitPat_lit(ctx.pat_lit());
 
-		if (ctx.pat_range_end().size() == 2) {
-			RustPattern low = visitPat_range_end(ctx.pat_range_end(0));
-			RustPattern high = visitPat_range_end(ctx.pat_range_end(1));
-			if (low instanceof RustLiteralPattern && high instanceof RustLiteralPattern)
-				// x...y is the old syntax of x..=y
+		if (!ctx.pat_range_end().isEmpty()) {
+			// x..=y (x...y in the old syntax) or x..y, x.., or ..=y or ..y
+			boolean hasStart = ctx.getChild(0) instanceof Pat_range_endContext;
+			boolean hasEnd = ctx.getChild(ctx.getChildCount() - 1) instanceof Pat_range_endContext;
+			RustPattern low = hasStart ? visitPat_range_end(ctx.pat_range_end(0)) : null;
+			RustPattern high = hasEnd ? visitPat_range_end(ctx.pat_range_end(hasStart ? 1 : 0)) : null;
+			if ((low == null || low instanceof RustLiteralPattern)
+					&& (high == null || high instanceof RustLiteralPattern))
 				return new RustRangePattern(location, (RustLiteralPattern) low, (RustLiteralPattern) high,
-						!ctx.getChild(1).getText().equals(".."));
+						ctx.getChild(hasStart ? 1 : 0).getText());
 			// TODO the bounds are paths (e.g., constants)
 			return new RustUnknownPattern(location, ctx.getText(), List.of());
 		}
@@ -3003,7 +3006,11 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), type, exprs);
 			}
 
-			return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), Untyped.INSTANCE, new Expression[0]);
+			// the empty array [], whose elements have the type that Rust
+			// infers from its use (e.g., the parameter of a function taking a
+			// [i32; 0]), so that it can be assigned to any empty array
+			return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath),
+					new RustArrayType(Untyped.INSTANCE, 0), new Expression[0]);
 
 		} else if (ctx.getChild(0).getText().equals("self")) {
 			return new RustVariableRef(currentCfg, locationOf(ctx, filePath), "self", false);

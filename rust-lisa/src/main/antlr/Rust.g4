@@ -645,6 +645,9 @@ pat_no_mut
    | pat_range_end '...' pat_range_end
    | pat_range_end '..=' pat_range_end
    | pat_range_end '..' pat_range_end // experimental `feature(exclusive_range_pattern)`
+   | pat_range_end '..'
+   | '..=' pat_range_end
+   | '..' pat_range_end
    | path macro_tail
    | 'ref'? ident ('@' pat)?
    | 'ref' 'mut' ident ('@' pat)?

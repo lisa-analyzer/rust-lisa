@@ -1,0 +1,42 @@
+{
+  "warnings" : [ ],
+  "notices" : [ ],
+  "files" : [ "()_rust-testcases_analysis_range-adapters_range-adapters.rs.main().graph.json", "report.json" ],
+  "info" : {
+    "cfgs" : "1",
+    "duration" : "12ms",
+    "end" : "2026-12-24T23:39:47.503+01:00",
+    "expressions" : "81",
+    "files" : "1",
+    "globals" : "0",
+    "members" : "6",
+    "notices" : "0",
+    "programs" : "1",
+    "start" : "2026-12-24T23:39:47.491+01:00",
+    "statements" : "32",
+    "units" : "4",
+    "version" : "1.0",
+    "warnings" : "0"
+  },
+  "configuration" : {
+    "asynchronousListeners" : "",
+    "backwardDescendingFixpoint" : "unset",
+    "backwardFixpoint" : "BackwardAscendingFixpoint",
+    "dumpForcesUnwinding" : "false",
+    "fixpointWorkingSet" : "OrderBasedWorkingSet",
+    "forwardDescendingFixpoint" : "unset",
+    "forwardFixpoint" : "ForwardAscendingFixpoint",
+    "glbThreshold" : "5",
+    "hotspots" : "unset",
+    "openCallPolicy" : "ReturnTopPolicy",
+    "outputs" : "JSONReportDumper, JSONResults",
+    "recursionWideningThreshold" : "5",
+    "semanticChecks" : "",
+    "shouldSmashError" : "unset",
+    "synchronousListeners" : "",
+    "syntacticChecks" : "",
+    "useWideningPoints" : "true",
+    "wideningThreshold" : "5",
+    "workdir" : "rust-outputs/analysis/range-adapters"
+  }
+}

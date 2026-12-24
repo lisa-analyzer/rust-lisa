@@ -16,8 +16,10 @@ import it.unive.lisa.symbolic.value.operator.binary.ComparisonLt;
 import java.util.List;
 
 /**
- * A range pattern (e.g., {@code 1...5} or {@code 1..5}), matching the values
- * between its bounds.
+ * A range pattern (e.g., {@code 1..=5}, or {@code 1...5} in the old syntax, or
+ * {@code 1..5}), matching the values between its bounds, or one with no start
+ * (e.g., {@code ..=5} or {@code ..5}), matching the values up to its end, or
+ * with no end (e.g., {@code 1..}), matching the values from its start.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -27,22 +29,25 @@ public class RustRangePattern extends RustPattern {
 
 	private final RustLiteralPattern high;
 
-	private final boolean inclusive;
+	private final String operator;
 
 	/**
 	 * Builds the pattern.
 	 *
-	 * @param location  the location of the pattern
-	 * @param low       the lower bound
-	 * @param high      the upper bound
-	 * @param inclusive whether the upper bound is included in the range
+	 * @param location the location of the pattern
+	 * @param low      the lower bound, or {@code null} if the range has no
+	 *                     start
+	 * @param high     the upper bound, or {@code null} if the range has no end
+	 * @param operator the operator of the range, that is, {@code ..=}, or
+	 *                     {@code ...} in the old syntax, if the upper bound is
+	 *                     in the range, and {@code ..} otherwise
 	 */
 	public RustRangePattern(CodeLocation location, RustLiteralPattern low, RustLiteralPattern high,
-			boolean inclusive) {
+			String operator) {
 		super(location);
 		this.low = low;
 		this.high = high;
-		this.inclusive = inclusive;
+		this.operator = operator;
 	}
 
 	@Override
@@ -53,11 +58,14 @@ public class RustRangePattern extends RustPattern {
 			ProgramPoint pp)
 			throws SemanticException {
 		CodeLocation location = pp.getLocation();
-		BinaryExpression lower = new BinaryExpression(RustBooleanType.getInstance(), value, low.getConstant(),
-				ComparisonGe.INSTANCE, location);
-		BinaryExpression upper = new BinaryExpression(RustBooleanType.getInstance(), value, high.getConstant(),
-				inclusive ? ComparisonLe.INSTANCE : ComparisonLt.INSTANCE, location);
-		return analysis.smallStepSemantics(state, and(lower, upper, location), pp);
+		SymbolicExpression lower = low == null ? null
+				: new BinaryExpression(RustBooleanType.getInstance(), value, low.getConstant(), ComparisonGe.INSTANCE,
+						location);
+		SymbolicExpression upper = high == null ? null
+				: new BinaryExpression(RustBooleanType.getInstance(), value, high.getConstant(),
+						operator.equals("..") ? ComparisonLt.INSTANCE : ComparisonLe.INSTANCE, location);
+		SymbolicExpression condition = lower == null ? upper : upper == null ? lower : and(lower, upper, location);
+		return analysis.smallStepSemantics(state, condition, pp);
 	}
 
 	@Override
@@ -72,6 +80,6 @@ public class RustRangePattern extends RustPattern {
 
 	@Override
 	public String toString() {
-		return low + (inclusive ? "..." : "..") + high;
+		return (low == null ? "" : low) + operator + (high == null ? "" : high);
 	}
 }

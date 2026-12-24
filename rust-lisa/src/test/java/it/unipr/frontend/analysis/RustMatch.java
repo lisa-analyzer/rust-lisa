@@ -24,4 +24,10 @@ public class RustMatch extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/enum-payloads", "enum-payloads.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testOpenRangePatterns() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/open-range-patterns", "open-range-patterns.rs");
+		perform(conf);
+	}
 }

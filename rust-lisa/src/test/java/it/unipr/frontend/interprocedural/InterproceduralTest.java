@@ -333,4 +333,11 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 				"primitive-impls.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testEmptyArrayCalls() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/empty-array-calls",
+				"empty-array-calls.rs");
+		perform(conf);
+	}
 }

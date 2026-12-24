@@ -1,11 +1,13 @@
 package it.unipr.frontend.interprocedural;
 
+import it.unipr.cfg.type.composite.RustRangeType;
 import it.unipr.cfg.type.numeric.floating.RustF64Type;
 import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unipr.cfg.type.numeric.integer.signed.RustI32Type;
 import it.unipr.cfg.type.primitive.RustPointerType;
 import it.unipr.cfg.type.primitive.RustType;
+import it.unipr.libraries.LibrarySpecificationProvider;
 import it.unive.lisa.analysis.symbols.SymbolAliasing;
 import it.unive.lisa.events.EventQueue;
 import it.unive.lisa.interprocedural.callgraph.CallGraphConstructionException;
@@ -157,7 +159,10 @@ public class RustCallGraph extends RTACallGraph {
 	 * {@link it.unipr.libraries.LibrarySpecificationProvider}). An integer
 	 * (floating point) literal whose type is not inferred has the methods of
 	 * {@code i32} ({@code f64}), as Rust does for the literals with no other
-	 * constraint.
+	 * constraint. The methods of a range (e.g., {@code rev} in
+	 * {@code (0..10).rev()}) are the ones of the class named after the type of
+	 * the range (e.g., {@code Range}), modeled by a library, and not the ones
+	 * of a struct of the crate with that name.
 	 */
 	@Override
 	public CompilationUnit getReceiverCompilationUnit(Type receiverType) {
@@ -166,6 +171,14 @@ public class RustCallGraph extends RTACallGraph {
 			type = type.asPointerType().getInnerType();
 		if (type.isUnitType())
 			return type.asUnitType().getUnit();
+		if (type instanceof RustRangeType) {
+			String name = ((RustRangeType) type).getKind().getName();
+			if (LibrarySpecificationProvider.isImported(name))
+				for (Program program : app.getPrograms())
+					if (program.getUnit(name) instanceof ClassUnit)
+						return (ClassUnit) program.getUnit(name);
+			return null;
+		}
 		if (type instanceof RustUnconstrainedInt)
 			type = RustI32Type.getInstance();
 		else if (type instanceof RustUnconstrainedFloat)

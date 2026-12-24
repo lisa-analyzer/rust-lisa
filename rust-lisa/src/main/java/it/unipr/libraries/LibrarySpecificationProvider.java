@@ -172,6 +172,20 @@ public class LibrarySpecificationProvider {
 	}
 
 	/**
+	 * Yields whether the class or the library with the given name has been
+	 * added to the program built after {@link #load()} (see
+	 * {@link #importUnit(Program, String)}).
+	 *
+	 * @param name the name of a class (e.g., {@code i32}), or the path of a
+	 *                 module (e.g., {@code std::cmp})
+	 *
+	 * @return whether the class or the library has been added
+	 */
+	public static boolean isImported(String name) {
+		return LOADED_UNITS.contains(name);
+	}
+
+	/**
 	 * Adds the class or the library with the given name to the given program,
 	 * if there is one and the program has no other unit with that name (e.g., a
 	 * module of the crate).

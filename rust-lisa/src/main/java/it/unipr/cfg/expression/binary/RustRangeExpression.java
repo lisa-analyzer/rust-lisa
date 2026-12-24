@@ -2,6 +2,7 @@ package it.unipr.cfg.expression.binary;
 
 import it.unipr.cfg.RustTyper;
 import it.unipr.cfg.type.composite.RustRangeType;
+import it.unipr.cfg.type.composite.RustRangeType.Kind;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
@@ -25,6 +26,7 @@ import it.unive.lisa.type.ReferenceType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.Untyped;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -64,7 +66,9 @@ public class RustRangeExpression extends BinaryExpression {
 	public RustRangeExpression(CFG cfg, CodeLocation location,
 			Expression left, Expression right, boolean inclusive) {
 		super(cfg, location, inclusive ? "..=" : "..",
-				RustRangeType.lookup(new RustRangeType(boundType(left, right), inclusive)), left, right);
+				RustRangeType.lookup(new RustRangeType(boundType(left, right), inclusive ? Kind.RANGE_INCLUSIVE
+						: Kind.RANGE)),
+				left, right);
 		this.inclusive = inclusive;
 	}
 
@@ -98,20 +102,54 @@ public class RustRangeExpression extends BinaryExpression {
 			SymbolicExpression right,
 			StatementStore<A> expressions)
 			throws SemanticException {
-		Analysis<A, D> analysis = interprocedural.getAnalysis();
-		Type type = getStaticType();
-		Type bound = knownType(analysis, state, left, right);
+		return allocate(interprocedural.getAnalysis(), state, this, left, right);
+	}
+
+	/**
+	 * Yields the value of a range, that is, a reference to a range on the
+	 * stack, of the static type of the given expression, whose fields
+	 * {@code start} and {@code end} hold the bounds, which have the same type,
+	 * so that a literal without a suffix has the integer type that the other
+	 * bound is known to have.
+	 * 
+	 * @param <A>      the kind of {@link AbstractLattice} produced by the
+	 *                     domain {@code D}
+	 * @param <D>      the kind of {@link AbstractDomain} to run during the
+	 *                     analysis
+	 * @param analysis the analysis
+	 * @param state    the state where the range is built
+	 * @param range    the expression building the range
+	 * @param start    the start of the range
+	 * @param end      the end of the range, or {@code null} if the range has no
+	 *                     end (e.g., x..)
+	 * 
+	 * @return the state with the range, whose computed expression is the
+	 *             reference to it
+	 * 
+	 * @throws SemanticException if something goes wrong during the computation
+	 */
+	public static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> allocate(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			Expression range,
+			SymbolicExpression start,
+			SymbolicExpression end)
+			throws SemanticException {
+		Type type = range.getStaticType();
+		CodeLocation location = range.getLocation();
+		Type bound = knownType(analysis, state, range, start, end);
 
 		AnalysisState<A> allocated = analysis.smallStepSemantics(state,
-				new MemoryAllocation(type, getLocation(), true), this);
+				new MemoryAllocation(type, location, true), range);
 		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression container : allocated.getExecutionExpressions()) {
-			HeapReference ref = new HeapReference(new ReferenceType(type), container, getLocation());
-			HeapDereference deref = new HeapDereference(type, ref, getLocation());
-			AnalysisState<A> current = setField(analysis, allocated, deref, START,
-					RustTyper.typeLiterals(left, bound));
-			current = setField(analysis, current, deref, END, RustTyper.typeLiterals(right, bound));
-			result = result.lub(analysis.smallStepSemantics(current, ref, this));
+			HeapReference ref = new HeapReference(new ReferenceType(type), container, location);
+			HeapDereference deref = new HeapDereference(type, ref, location);
+			AnalysisState<A> current = setField(analysis, allocated, range, deref, START,
+					RustTyper.typeLiterals(start, bound));
+			if (end != null)
+				current = setField(analysis, current, range, deref, END, RustTyper.typeLiterals(end, bound));
+			result = result.lub(analysis.smallStepSemantics(current, ref, range));
 		}
 
 		return result;
@@ -122,15 +160,16 @@ public class RustRangeExpression extends BinaryExpression {
 	 * {@code usize} in {@code 0..n}, with {@code n: usize}), if any, and
 	 * {@link Untyped} otherwise.
 	 */
-	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> Type knownType(
+	private static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> Type knownType(
 			Analysis<A, D> analysis,
 			AnalysisState<A> state,
-			SymbolicExpression left,
-			SymbolicExpression right)
+			Expression range,
+			SymbolicExpression start,
+			SymbolicExpression end)
 			throws SemanticException {
 		Set<Type> known = new HashSet<>();
-		for (SymbolicExpression bound : new SymbolicExpression[] { left, right })
-			for (Type type : analysis.getRuntimeTypesOf(state, bound, this))
+		for (SymbolicExpression bound : end == null ? List.of(start) : List.of(start, end))
+			for (Type type : analysis.getRuntimeTypesOf(state, bound, range))
 				if (type.isNumericType() && type.asNumericType().isIntegral()
 						&& !(type instanceof RustUnconstrainedInt))
 					known.add(type);
@@ -140,19 +179,21 @@ public class RustRangeExpression extends BinaryExpression {
 	/**
 	 * Assigns a value to a field of a range.
 	 */
-	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> setField(
+	private static <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> setField(
 			Analysis<A, D> analysis,
 			AnalysisState<A> state,
-			HeapDereference range,
+			Expression range,
+			HeapDereference deref,
 			String field,
 			SymbolicExpression value)
 			throws SemanticException {
-		AccessChild child = new AccessChild(Untyped.INSTANCE, range,
-				new Variable(Untyped.INSTANCE, field, getLocation()), getLocation());
-		AnalysisState<A> accessed = analysis.smallStepSemantics(state, child, this);
+		CodeLocation location = range.getLocation();
+		AccessChild child = new AccessChild(Untyped.INSTANCE, deref, new Variable(Untyped.INSTANCE, field, location),
+				location);
+		AnalysisState<A> accessed = analysis.smallStepSemantics(state, child, range);
 		AnalysisState<A> result = state.bottomExecution();
 		for (SymbolicExpression id : accessed.getExecutionExpressions())
-			result = result.lub(analysis.assign(state, id, value, this));
+			result = result.lub(analysis.assign(state, id, value, range));
 		return result;
 	}
 

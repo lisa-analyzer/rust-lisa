@@ -30,4 +30,22 @@ public class RustLoops extends RustLiSATestExecutor {
 		TestConfiguration conf = TestHelpers.analysis("analysis/inclusive-ranges", "inclusive-ranges.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testRangeFromLoops() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/range-from-loops", "range-from-loops.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testCharRanges() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/char-ranges", "char-ranges.rs");
+		perform(conf);
+	}
+
+	@Test
+	public void testRangeAdapters() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/range-adapters", "range-adapters.rs");
+		perform(conf);
+	}
 }

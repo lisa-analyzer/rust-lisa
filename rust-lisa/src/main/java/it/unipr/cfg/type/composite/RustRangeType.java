@@ -12,14 +12,53 @@ import java.util.Set;
 
 /**
  * The type of a range with a start and an end (e.g., {@code 0..n}, of type
- * {@code Range<usize>} with {@code n: usize}), or of an inclusive one, whose
- * end is in the range (e.g., {@code 0..=n}, of type
- * {@code RangeInclusive<usize>}), whose value has the fields {@code start} and
- * {@code end}. A range is moved, and not copied, when assigned.
+ * {@code Range<usize>} with {@code n: usize}), of an inclusive one, whose end
+ * is in the range (e.g., {@code 0..=n}, of type {@code RangeInclusive<usize>}),
+ * or of one with no end (e.g., {@code 0..}, of type {@code RangeFrom<i32>}),
+ * whose value has the fields {@code start} and {@code end} (only {@code start},
+ * if the range has no end). A range is moved, and not copied, when assigned.
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
 public class RustRangeType implements RustType, InMemoryType {
+
+	/**
+	 * The kinds of ranges, each with its own type in Rust.
+	 */
+	public enum Kind {
+
+		/**
+		 * The ranges with a start and an end, which is not in the range (e.g.,
+		 * {@code 0..n}).
+		 */
+		RANGE("Range"),
+
+		/**
+		 * The ranges with a start and an end, which is in the range (e.g.,
+		 * {@code 0..=n}).
+		 */
+		RANGE_INCLUSIVE("RangeInclusive"),
+
+		/**
+		 * The ranges with a start and no end (e.g., {@code 0..}).
+		 */
+		RANGE_FROM("RangeFrom");
+
+		private final String name;
+
+		private Kind(String name) {
+			this.name = name;
+		}
+
+		/**
+		 * Yields the name of the type of the ranges of this kind.
+		 *
+		 * @return the name of the type (e.g., {@code RangeInclusive})
+		 */
+		public String getName() {
+			return name;
+		}
+	}
 
 	/**
 	 * Collection of all range types.
@@ -59,17 +98,18 @@ public class RustRangeType implements RustType, InMemoryType {
 
 	private final Type boundType;
 
-	private final boolean inclusive;
+	private final Kind kind;
 
 	/**
-	 * Builds the type of the ranges whose bounds have the given type.
+	 * Builds the type of the ranges of the given kind whose bounds have the
+	 * given type.
 	 *
 	 * @param boundType the type of the bounds
-	 * @param inclusive whether the end is in the ranges (e.g., {@code 0..=n})
+	 * @param kind      the kind of the ranges
 	 */
-	public RustRangeType(Type boundType, boolean inclusive) {
+	public RustRangeType(Type boundType, Kind kind) {
 		this.boundType = Objects.requireNonNull(boundType);
-		this.inclusive = inclusive;
+		this.kind = Objects.requireNonNull(kind);
 	}
 
 	/**
@@ -82,24 +122,23 @@ public class RustRangeType implements RustType, InMemoryType {
 	}
 
 	/**
-	 * Yields whether the end is in the ranges of this type (e.g.,
-	 * {@code 0..=n}).
+	 * Yields the kind of the ranges of this type.
 	 *
-	 * @return whether the end is in the ranges
+	 * @return the kind of the ranges
 	 */
-	public boolean isInclusive() {
-		return inclusive;
+	public Kind getKind() {
+		return kind;
 	}
 
 	/**
-	 * A range type can be assigned to another one of the same kind (i.e., both
-	 * inclusive or not) if its bounds can be assigned to the ones of the other
-	 * one. Bounds whose type is not known (e.g., the variables in {@code a..b})
-	 * can be assigned to any type.
+	 * A range type can be assigned to another one of the same kind if its
+	 * bounds can be assigned to the ones of the other one. Bounds whose type is
+	 * not known (e.g., the variables in {@code a..b}) can be assigned to any
+	 * type.
 	 */
 	@Override
 	public boolean canBeAssignedTo(Type other) {
-		if (other instanceof RustRangeType && inclusive == ((RustRangeType) other).inclusive)
+		if (other instanceof RustRangeType && kind == ((RustRangeType) other).kind)
 			return boundType.isUntyped() || boundType.canBeAssignedTo(((RustRangeType) other).boundType);
 
 		return other instanceof Untyped;
@@ -131,7 +170,7 @@ public class RustRangeType implements RustType, InMemoryType {
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(boundType, inclusive);
+		return Objects.hash(boundType, kind);
 	}
 
 	@Override
@@ -141,11 +180,11 @@ public class RustRangeType implements RustType, InMemoryType {
 		if (obj == null || getClass() != obj.getClass())
 			return false;
 		RustRangeType other = (RustRangeType) obj;
-		return inclusive == other.inclusive && boundType.equals(other.boundType);
+		return kind == other.kind && boundType.equals(other.boundType);
 	}
 
 	@Override
 	public String toString() {
-		return (inclusive ? "RangeInclusive<" : "Range<") + boundType + ">";
+		return kind.getName() + "<" + boundType + ">";
 	}
 }

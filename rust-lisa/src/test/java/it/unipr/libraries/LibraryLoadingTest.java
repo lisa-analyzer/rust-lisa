@@ -136,8 +136,8 @@ public class LibraryLoadingTest {
 		assertThrows(LibraryParsingException.class, () -> read("class u8:\n\tfield MAX type " + u8 + " default \"a\""));
 		assertThrows(LibraryParsingException.class,
 				() -> read("class u8:\n\tinstance field v type " + u8 + " default 1"));
-		// syntax errors, classes of types that are not primitive ones, and
-		// variadic parameters
+		// syntax errors, classes of types that are neither primitive ones nor
+		// ranges, and variadic parameters
 		assertThrows(LibraryParsingException.class, () -> read("class u8 field"));
 		assertThrows(LibraryParsingException.class, () -> read("class Point:\n\tfield X type " + u8 + " default 1"));
 		assertThrows(LibraryParsingException.class, () -> read(

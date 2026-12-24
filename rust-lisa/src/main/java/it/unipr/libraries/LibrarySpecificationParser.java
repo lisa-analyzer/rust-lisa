@@ -1,5 +1,6 @@
 package it.unipr.libraries;
 
+import it.unipr.cfg.type.composite.RustRangeType;
 import it.unipr.cfg.type.primitive.RustBooleanType;
 import it.unipr.frontend.RustFrontendUtilities;
 import it.unipr.frontend.visitor.RustTypeVisitor;
@@ -26,6 +27,7 @@ import it.unive.lisa.program.cfg.CodeLocation;
 import it.unive.lisa.type.NumericType;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -35,11 +37,12 @@ import org.apache.commons.lang3.tuple.Pair;
  * Builds the libraries and the classes of a library specification from its
  * parse tree. The parts of the language of the specifications that Rust has no
  * counterpart for are rejected: classes are the ones of primitive types (e.g.,
- * {@code i32}), with no hierarchy, and parameters have no default values and
- * are neither variadic nor keyword ones. Functions and constants are in
- * libraries, named after the path of their module with dots (e.g.,
- * {@code std.cmp} for {@code std::cmp}), or in classes (e.g., {@code MAX} of
- * {@code i32}). The value of a constant (e.g.,
+ * {@code i32}) and of ranges (e.g., {@code Range}, see
+ * {@link it.unipr.cfg.type.composite.RustRangeType}), with no hierarchy, and
+ * parameters have no default values and are neither variadic nor keyword ones.
+ * Functions and constants are in libraries, named after the path of their
+ * module with dots (e.g., {@code std.cmp} for {@code std::cmp}), or in classes
+ * (e.g., {@code MAX} of {@code i32}). The value of a constant (e.g.,
  * {@code field MAX type ...RustI32Type::INSTANCE default 2147483647}) is an
  * integer of its integer type, checked against the range of the type, or a
  * boolean of {@code bool}.
@@ -70,9 +73,12 @@ public class LibrarySpecificationParser extends LibraryDefinitionParserBaseVisit
 	@Override
 	public ClassDef visitClassDef(ClassDefContext ctx) {
 		if (ctx.ROOT() != null || ctx.SEALED() != null || ctx.base != null || ctx.type_name != null)
-			throw unsupported(ctx, "Classes are the ones of primitive types, with no root, sealing, base or type");
-		if (RustTypeVisitor.primitiveType(ctx.name.getText()) == null)
-			throw unsupported(ctx, "Classes are supported only for primitive types (e.g., i32)");
+			throw unsupported(ctx,
+					"Classes are the ones of primitive types and of ranges, with no root, sealing, base or type");
+		if (RustTypeVisitor.primitiveType(ctx.name.getText()) == null && Arrays.stream(RustRangeType.Kind.values())
+				.noneMatch(kind -> kind.getName().equals(ctx.name.getText())))
+			throw unsupported(ctx,
+					"Classes are supported only for primitive types (e.g., i32) and ranges (e.g., Range)");
 
 		ClassDef cls = new ClassDef(locationOf(ctx), ctx.name.getText());
 		for (MethodContext method : ctx.method())

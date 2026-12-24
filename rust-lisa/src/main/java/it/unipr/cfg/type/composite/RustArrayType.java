@@ -179,10 +179,14 @@ public class RustArrayType implements ArrayType, RustType, InMemoryType {
 	/**
 	 * {@inheritDoc} An array can be copied if its elements can (e.g.,
 	 * {@code [i32; 3]}, which is then not moved by {@code let v = w;} or by
-	 * {@code for e in w}, while {@code [String; 3]} is moved).
+	 * {@code for e in w}, while {@code [String; 3]} is moved), or if the type
+	 * of its elements is not known (e.g., the one of a variable in
+	 * {@code [x, 2]}, or the empty array {@code []}), as the elements might be
+	 * copied.
 	 */
 	@Override
 	public boolean isCopiable() {
-		return contentType instanceof RustType && ((RustType) contentType).isCopiable();
+		return contentType.isUntyped()
+				|| contentType instanceof RustType && ((RustType) contentType).isCopiable();
 	}
 }

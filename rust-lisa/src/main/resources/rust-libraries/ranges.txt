@@ -1,0 +1,37 @@
+# Methods of the ranges, called on their values (e.g., (0..10).rev(), or
+# r.step_by(2) with r: RangeInclusive<i32>). The classes are named after the
+# types of the ranges (see it.unipr.cfg.type.composite.RustRangeType), and they
+# are added to a program when it calls a method with the name of one of their
+# methods.
+
+class Range:
+	# fn rev(self) -> Rev<Self>, of Iterator
+	instance sealed method rev: it.unipr.libraries.ranges.Rev
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param self type it.unive.lisa.type.Untyped::INSTANCE
+
+	# fn step_by(self, step: usize) -> StepBy<Self>, of Iterator
+	instance sealed method step_by: it.unipr.libraries.ranges.StepBy
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param self type it.unive.lisa.type.Untyped::INSTANCE
+		param step type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+
+class RangeInclusive:
+	# fn rev(self) -> Rev<Self>, of Iterator
+	instance sealed method rev: it.unipr.libraries.ranges.Rev
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param self type it.unive.lisa.type.Untyped::INSTANCE
+
+	# fn step_by(self, step: usize) -> StepBy<Self>, of Iterator
+	instance sealed method step_by: it.unipr.libraries.ranges.StepBy
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param self type it.unive.lisa.type.Untyped::INSTANCE
+		param step type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE
+
+class RangeFrom:
+	# fn step_by(self, step: usize) -> StepBy<Self>, of Iterator (a range with
+	# no end has no last value, and so it cannot be reversed)
+	instance sealed method step_by: it.unipr.libraries.ranges.StepBy
+		type it.unive.lisa.type.Untyped::INSTANCE
+		param self type it.unive.lisa.type.Untyped::INSTANCE
+		param step type it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType::INSTANCE

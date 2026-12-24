@@ -3,6 +3,7 @@ package it.unipr.cfg.expression;
 import it.unipr.cfg.expression.binary.RustRangeExpression;
 import it.unipr.cfg.type.composite.RustArrayType;
 import it.unipr.cfg.type.composite.RustRangeType;
+import it.unipr.cfg.type.composite.RustRangeType.Kind;
 import it.unipr.cfg.type.composite.RustReferenceType;
 import it.unipr.cfg.type.numeric.integer.unsigned.RustUsizeType;
 import it.unipr.cfg.type.primitive.RustBooleanType;
@@ -43,15 +44,18 @@ import java.util.Set;
  * iterator of an array of numbers, booleans or characters (e.g.,
  * {@code w: [i32; 3]}) yields its elements, so that the result is any of them
  * (e.g., {@code e} is in {@code [1, 3]} with {@code w = [1, 2, 3]}), and the
- * one of a range of integers (e.g., {@code a..b}) yields the integers from its
- * start to the one before its end (e.g., {@code i} is in {@code [0, 9]} in
- * {@code for i in 0..10}), or to its end if the range is inclusive (e.g.,
- * {@code i} is in {@code [0, 10]} in {@code for i in 0..=10}), while the end of
- * the sequence (i.e., {@code None}) is the false branch of the guard of the
- * loop, that is always feasible. The call is otherwise resolved as any other
- * one (e.g., the {@code next()} of an iterator implemented in the crate, the
- * one of an array of structs, whose copies do not keep their elements, or the
- * one of a range that is surely empty, e.g., {@code 5..3} or {@code 5..=3}).
+ * one of a range of integers or of characters (e.g., {@code a..b}) yields the
+ * values from its start to the one before its end (e.g., {@code i} is in
+ * {@code [0, 9]} in {@code for i in 0..10}), or to its end if the range is
+ * inclusive (e.g., {@code i} is in {@code [0, 10]} in {@code for i in 0..=10}),
+ * or the values from its start if it has no end (e.g., {@code i} is at least
+ * {@code 5} in {@code for i in 5..}, as an overflow, that panics in debug
+ * builds, is not modeled), while the end of the sequence (i.e., {@code None})
+ * is the false branch of the guard of the loop, that is always feasible. The
+ * call is otherwise resolved as any other one (e.g., the {@code next()} of an
+ * iterator implemented in the crate, the one of an array of structs, whose
+ * copies do not keep their elements, or the one of a range that is surely
+ * empty, e.g., {@code 5..3} or {@code 5..=3}).
  *
  * @author <a href="mailto:vincenzo.arceri@unipr.it">Vincenzo Arceri</a>
  */
@@ -84,7 +88,7 @@ public class RustNextCall extends UnresolvedCall {
 			if (value instanceof RustArrayType && ((RustArrayType) value).getLength() > 0)
 				next = elements(analysis, state, iterator, (RustArrayType) value);
 			else if (value instanceof RustRangeType)
-				next = integers(analysis, state, iterator, (RustRangeType) value);
+				next = rangeValues(analysis, state, iterator, (RustRangeType) value);
 			if (next == null || next.getExecutionState().isBottom())
 				return super.forwardSemanticsAux(interprocedural, state, params, expressions);
 			result = result.lub(next);
@@ -121,12 +125,13 @@ public class RustNextCall extends UnresolvedCall {
 	}
 
 	/**
-	 * Yields the integers of a range, that is, a value of their type that is
-	 * not below the start and that is below the end, or not above it if the
-	 * range is inclusive (bottom if there is none), or {@code null} if the
-	 * bounds might not be integers.
+	 * Yields the values of a range, that is, a value of the type of its bounds
+	 * that is not below the start and that is below the end, or not above it if
+	 * the range is inclusive, or with no other limit if the range has no end
+	 * (bottom if there is none), or {@code null} if the bounds might not be
+	 * integers or characters.
 	 */
-	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> integers(
+	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> rangeValues(
 			Analysis<A, D> analysis,
 			AnalysisState<A> state,
 			SymbolicExpression iterator,
@@ -134,32 +139,42 @@ public class RustNextCall extends UnresolvedCall {
 			throws SemanticException {
 		HeapDereference deref = new HeapDereference(range, iterator, getLocation());
 		AnalysisState<A> starts = analysis.smallStepSemantics(state, field(deref, RustRangeExpression.START), this);
-		AnalysisState<A> ends = analysis.smallStepSemantics(state, field(deref, RustRangeExpression.END), this);
+		boolean hasEnd = range.getKind() != Kind.RANGE_FROM;
+		AnalysisState<A> ends = hasEnd
+				? analysis.smallStepSemantics(state, field(deref, RustRangeExpression.END), this)
+				: null;
 
-		// the bounds have the same type, which is an integer one
-		Set<Type> integers = new HashSet<>();
-		for (AnalysisState<A> bounds : List.of(starts, ends))
+		// the bounds have the same type, which is an integer one, or char
+		Set<Type> types = new HashSet<>();
+		for (AnalysisState<A> bounds : hasEnd ? List.of(starts, ends) : List.of(starts))
 			for (SymbolicExpression bound : bounds.getExecutionExpressions())
 				for (Type type : analysis.getRuntimeTypesOf(bounds, bound, this))
-					if (type.isNumericType() && type.asNumericType().isIntegral())
-						integers.add(type);
-		if (integers.isEmpty())
+					if (type.isNumericType() && type.asNumericType().isIntegral() || type instanceof RustCharType)
+						types.add(type);
+		if (types.isEmpty())
 			return null;
 
 		Variable meta = new Variable(Untyped.INSTANCE, "call_ret_value@" + getLocation(), getLocation());
 		getMetaVariables().add(meta);
 		AnalysisState<A> result = state.bottomExecution();
-		for (Type type : integers)
-			for (SymbolicExpression start : starts.getExecutionExpressions())
-				for (SymbolicExpression end : ends.getExecutionExpressions()) {
-					AnalysisState<A> value = analysis.assign(state, meta, new PushAny(type, getLocation()), this);
-					value = analysis.assume(value, new BinaryExpression(RustBooleanType.getInstance(), meta, start,
-							ComparisonGe.INSTANCE, getLocation()), this, this);
-					value = analysis.assume(value, new BinaryExpression(RustBooleanType.getInstance(), meta, end,
-							range.isInclusive() ? ComparisonLe.INSTANCE : ComparisonLt.INSTANCE, getLocation()),
-							this, this);
-					result = result.lub(analysis.smallStepSemantics(value, meta, this));
-				}
+		for (Type type : types)
+			for (SymbolicExpression start : starts.getExecutionExpressions()) {
+				AnalysisState<A> from = analysis.assign(state, meta, new PushAny(type, getLocation()), this);
+				from = analysis.assume(from, new BinaryExpression(RustBooleanType.getInstance(), meta, start,
+						ComparisonGe.INSTANCE, getLocation()), this, this);
+				if (!hasEnd)
+					result = result.lub(analysis.smallStepSemantics(from, meta, this));
+				else
+					for (SymbolicExpression end : ends.getExecutionExpressions()) {
+						AnalysisState<A> value = analysis.assume(from,
+								new BinaryExpression(RustBooleanType.getInstance(), meta, end,
+										range.getKind() == Kind.RANGE_INCLUSIVE ? ComparisonLe.INSTANCE
+												: ComparisonLt.INSTANCE,
+										getLocation()),
+								this, this);
+						result = result.lub(analysis.smallStepSemantics(value, meta, this));
+					}
+			}
 
 		return result;
 	}
