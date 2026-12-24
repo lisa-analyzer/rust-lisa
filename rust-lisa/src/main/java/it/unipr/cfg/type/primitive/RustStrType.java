@@ -1,5 +1,6 @@
 package it.unipr.cfg.type.primitive;
 
+import it.unipr.cfg.type.composite.RustTraitType;
 import it.unive.lisa.type.StringType;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
@@ -31,7 +32,9 @@ public class RustStrType implements StringType, RustType {
 
 	@Override
 	public boolean canBeAssignedTo(Type other) {
-		return other instanceof RustStrType || other instanceof Untyped;
+		// a value can be also the receiver of a trait implemented for its type
+		return other instanceof RustStrType || other instanceof Untyped
+				|| other instanceof RustTraitType && ((RustTraitType) other).isImplementedBy(this);
 	}
 
 	@Override

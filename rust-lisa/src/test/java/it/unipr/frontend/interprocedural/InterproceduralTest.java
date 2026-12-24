@@ -326,4 +326,11 @@ public class InterproceduralTest extends RustLiSATestExecutor {
 				"library-ord-methods.rs");
 		perform(conf);
 	}
+
+	@Test
+	public void testPrimitiveImpls() {
+		TestConfiguration conf = TestHelpers.interprocedural("interprocedural/primitive-impls",
+				"primitive-impls.rs");
+		perform(conf);
+	}
 }

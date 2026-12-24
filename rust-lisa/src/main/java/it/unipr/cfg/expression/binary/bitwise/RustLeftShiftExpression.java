@@ -1,8 +1,6 @@
 package it.unipr.cfg.expression.binary.bitwise;
 
 import it.unipr.cfg.RustTyper;
-import it.unipr.cfg.type.numeric.floating.RustUnconstrainedFloat;
-import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unipr.libraries.AutoDeref;
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
@@ -17,9 +15,14 @@ import it.unive.lisa.program.cfg.statement.BinaryExpression;
 import it.unive.lisa.program.cfg.statement.Expression;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.symbolic.SymbolicExpression;
+import it.unive.lisa.symbolic.value.Constant;
 import it.unive.lisa.symbolic.value.operator.binary.BitwiseShiftLeft;
+import it.unive.lisa.symbolic.value.operator.binary.TypeConv;
 import it.unive.lisa.type.Type;
+import it.unive.lisa.type.TypeTokenType;
 import it.unive.lisa.type.Untyped;
+import java.util.Collections;
+import java.util.Set;
 
 /**
  * Rust left shift expression (e.g., {@code x << y}).
@@ -70,22 +73,35 @@ public class RustLeftShiftExpression extends BinaryExpression {
 
 		AnalysisState<A> result = state.bottomExecution();
 
-		for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
-			for (Type rightType : analysis.getRuntimeTypesOf(state, right, this)) {
-				Type correctType = leftType;
-				if (rightType.isNumericType()
-						&& ((leftType instanceof RustUnconstrainedInt) || (leftType instanceof RustUnconstrainedFloat)))
-					correctType = rightType;
-
-				if (leftType.canBeAssignedTo(correctType) && rightType.canBeAssignedTo(correctType))
-					result = result
-							.lub(analysis.smallStepSemantics(state,
-									new it.unive.lisa.symbolic.value.BinaryExpression(leftType,
-											left, right, BitwiseShiftLeft.INSTANCE, getLocation()),
-									this));
-			}
+		// Rust shifts an integer by an integer of any type (e.g., x << y, with
+		// x: u8 and y: i32), yielding an integer of the type of the shifted one
+		Set<Type> amounts = analysis.getRuntimeTypesOf(state, right, this);
+		if (amounts.stream().anyMatch(RustLeftShiftExpression::isInteger))
+			for (Type leftType : analysis.getRuntimeTypesOf(state, left, this))
+				if (isInteger(leftType)) {
+					// an amount of another type is converted to the one of the
+					// shifted integer (keeping its value), so that the result
+					// has that type as well
+					SymbolicExpression amount = right;
+					if (amounts.stream().anyMatch(type -> !type.canBeAssignedTo(leftType)))
+						amount = new it.unive.lisa.symbolic.value.BinaryExpression(leftType, right,
+								new Constant(new TypeTokenType(Collections.singleton(leftType)), leftType,
+										getLocation()),
+								TypeConv.INSTANCE, getLocation());
+					result = result.lub(analysis.smallStepSemantics(state,
+							new it.unive.lisa.symbolic.value.BinaryExpression(leftType, left, amount,
+									BitwiseShiftLeft.INSTANCE, getLocation()),
+							this));
+				}
 
 		return result;
+	}
+
+	/**
+	 * Yields whether the values of the given type are integers.
+	 */
+	private static boolean isInteger(Type type) {
+		return type.isNumericType() && type.asNumericType().isIntegral();
 	}
 
 	@Override

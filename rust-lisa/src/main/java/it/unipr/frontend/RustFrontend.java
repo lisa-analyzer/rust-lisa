@@ -445,6 +445,10 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	 * implemented trait (if any). A trait outside the crate (e.g.,
 	 * {@code fmt::Display} in {@code impl fmt::Display for Point}) is not in
 	 * the program: the type implements its methods, but has no ancestor for it.
+	 * The unit of a primitive type (e.g., {@code i32} in
+	 * {@code impl Double for i32}) is the one of its library class, or a class
+	 * named after it if it has none (see
+	 * {@link #primitiveUnit(Type, CodeLocation)}).
 	 *
 	 * @param module the module of the impl block
 	 * @param ctx    the impl block
@@ -452,7 +456,7 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 	 * @return the unit, and the trait or {@code null} if there is none or it is
 	 *             outside the crate
 	 */
-	private static Pair<CompilationUnit, RustTraitType> implemented(RustModule module, Impl_blockContext ctx) {
+	private Pair<CompilationUnit, RustTraitType> implemented(RustModule module, Impl_blockContext ctx) {
 		Pair<Type, Type> implemented = new RustTypeVisitor(module, module.getUnit()).visitImpl_what(ctx.impl_what());
 
 		CompilationUnit implUnit;
@@ -460,12 +464,53 @@ public class RustFrontend extends RustBaseVisitor<Object> {
 			implUnit = ((RustStructType) implemented.getLeft()).getUnit();
 		else if (implemented != null && implemented.getLeft() instanceof RustEnumType)
 			implUnit = ((RustEnumType) implemented.getLeft()).getUnit();
+		else if (implemented != null && isPrimitive(implemented.getLeft()))
+			implUnit = primitiveUnit(implemented.getLeft(), locationOf(ctx, module.getFilePath()));
 		else
 			throw new UnsupportedOperationException(
-					"Impl blocks are supported only for structs and enums: " + ctx.impl_what().getText());
+					"Impl blocks are supported only for structs, enums and primitive types: "
+							+ ctx.impl_what().getText());
 		return Pair.of(implUnit, implemented.getRight() instanceof RustTraitType
 				? (RustTraitType) implemented.getRight()
 				: null);
+	}
+
+	/**
+	 * Yields whether the given type is a primitive type that an impl block can
+	 * implement a trait for: a number, {@code bool}, {@code char} or
+	 * {@code str}.
+	 */
+	private static boolean isPrimitive(Type type) {
+		return type.isNumericType() || type.isBooleanType() || type.isCharacterType() || type.isStringType();
+	}
+
+	/**
+	 * Yields the unit of the given primitive type, whose instance code members
+	 * are the methods called on its values (e.g., {@code x.double()}, with
+	 * {@code x: i32}): the one of its library class, if there is one (e.g., for
+	 * {@code i32}), or else a class named after the type (e.g., {@code bool}),
+	 * that is added to the program at the location of the first impl block for
+	 * the type.
+	 *
+	 * @param type     the primitive type
+	 * @param location the location of the impl block
+	 *
+	 * @return the unit
+	 */
+	private ClassUnit primitiveUnit(Type type, CodeLocation location) {
+		String name = type.toString();
+		Unit unit = LibrarySpecificationProvider.importUnit(program, name);
+		if (unit == null)
+			unit = program.getUnit(name);
+		if (unit == null) {
+			// the methods of a primitive type cannot be overridden, as the
+			// ones of a library class
+			unit = new ClassUnit(location, program, name, true);
+			program.addUnit(unit);
+		}
+		if (!(unit instanceof ClassUnit))
+			throw new UnsupportedOperationException("The unit " + name + " of a primitive type is not a class");
+		return (ClassUnit) unit;
 	}
 
 	/**

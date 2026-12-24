@@ -13,4 +13,10 @@ public class RustBitwise extends RustLiSATestExecutor {
 		perform(conf);
 	}
 
+	@Test
+	public void testShifts() {
+		TestConfiguration conf = TestHelpers.analysis("analysis/shifts", "shifts.rs");
+		perform(conf);
+	}
+
 }

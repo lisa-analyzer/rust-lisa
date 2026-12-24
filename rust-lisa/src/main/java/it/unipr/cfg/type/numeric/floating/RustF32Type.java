@@ -1,5 +1,6 @@
 package it.unipr.cfg.type.numeric.floating;
 
+import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.type.NumericType;
 import it.unive.lisa.type.Type;
@@ -35,7 +36,9 @@ public class RustF32Type implements NumericType, RustType {
 
 	@Override
 	public boolean canBeAssignedTo(Type other) {
-		return other instanceof RustF32Type || other instanceof Untyped;
+		// a value can be also the receiver of a trait implemented for its type
+		return other instanceof RustF32Type || other instanceof Untyped
+				|| other instanceof RustTraitType && ((RustTraitType) other).isImplementedBy(this);
 	}
 
 	@Override

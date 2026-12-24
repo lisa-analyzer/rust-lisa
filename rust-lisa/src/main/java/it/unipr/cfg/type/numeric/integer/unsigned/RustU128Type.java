@@ -1,5 +1,6 @@
 package it.unipr.cfg.type.numeric.integer.unsigned;
 
+import it.unipr.cfg.type.composite.RustTraitType;
 import it.unipr.cfg.type.numeric.integer.RustUnconstrainedInt;
 import it.unipr.cfg.type.primitive.RustType;
 import it.unive.lisa.type.NumericType;
@@ -38,7 +39,9 @@ public class RustU128Type implements NumericType, RustType {
 
 	@Override
 	public boolean canBeAssignedTo(Type other) {
-		return other instanceof RustU128Type || other instanceof Untyped;
+		// a value can be also the receiver of a trait implemented for its type
+		return other instanceof RustU128Type || other instanceof Untyped
+				|| other instanceof RustTraitType && ((RustTraitType) other).isImplementedBy(this);
 	}
 
 	@Override

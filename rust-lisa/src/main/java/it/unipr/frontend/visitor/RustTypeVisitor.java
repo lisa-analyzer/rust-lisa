@@ -297,8 +297,9 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 
 	/**
 	 * Yields the type denoted by {@code Self}, that is, the type of the unit
-	 * where it occurs: the struct or enum of an {@code impl} block, or the
-	 * trait (standing for any type implementing it).
+	 * where it occurs: the struct, enum or primitive type (e.g., {@code i32} in
+	 * {@code impl Double for i32}) of an {@code impl} block, or the trait
+	 * (standing for any type implementing it).
 	 *
 	 * @return the type denoted by {@code Self}
 	 *
@@ -313,6 +314,8 @@ public class RustTypeVisitor extends RustBaseVisitor<Object> {
 			return RustEnumType.get(name);
 		else if (RustStructType.has(name))
 			return RustStructType.get(name);
+		else if (primitiveType(name) != null)
+			return (RustType) primitiveType(name);
 		throw new IllegalAccessError("Unable to find \"Self\" type");
 	}
 

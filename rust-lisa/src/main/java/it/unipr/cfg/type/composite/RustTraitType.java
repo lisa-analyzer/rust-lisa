@@ -2,6 +2,8 @@ package it.unipr.cfg.type.composite;
 
 import it.unipr.cfg.program.unit.RustTraitUnit;
 import it.unipr.cfg.type.primitive.RustType;
+import it.unive.lisa.program.CompilationUnit;
+import it.unive.lisa.program.Unit;
 import it.unive.lisa.type.Type;
 import it.unive.lisa.type.TypeSystem;
 import it.unive.lisa.type.UnitType;
@@ -96,6 +98,21 @@ public class RustTraitType implements UnitType, RustType {
 	private RustTraitType(String name, RustTraitUnit unit) {
 		this.name = name;
 		this.unit = unit;
+	}
+
+	/**
+	 * Yields whether the given primitive type implements this trait (e.g.,
+	 * {@code i32}, with {@code impl Double for i32}): the unit of its methods,
+	 * named after it, has the unit of this trait as an immediate ancestor.
+	 *
+	 * @param primitive the primitive type
+	 *
+	 * @return whether the primitive type implements this trait
+	 */
+	public boolean isImplementedBy(Type primitive) {
+		Unit implementor = unit.getProgram().getUnit(primitive.toString());
+		return implementor instanceof CompilationUnit
+				&& ((CompilationUnit) implementor).getImmediateAncestors().contains(unit);
 	}
 
 	@Override
