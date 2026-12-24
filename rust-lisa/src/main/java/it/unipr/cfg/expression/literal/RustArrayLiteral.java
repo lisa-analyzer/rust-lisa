@@ -37,7 +37,11 @@ import java.util.Set;
  */
 public class RustArrayLiteral extends NaryExpression {
 
-	private Type innerTypeCastTo;
+	/**
+	 * The declared type of the elements (e.g., {@code f32} in
+	 * {@code let a: [f32; 2] = [1.5, 2.5];}), or {@link Untyped} if none.
+	 */
+	private Type innerTypeCastTo = Untyped.INSTANCE;
 
 	/**
 	 * Build the array literal.
@@ -49,7 +53,6 @@ public class RustArrayLiteral extends NaryExpression {
 	 */
 	public RustArrayLiteral(CFG cfg, CodeLocation location, Type staticType, Expression... values) {
 		super(cfg, location, "[]", staticType, values);
-		innerTypeCastTo = staticType;
 	}
 
 	@Override
@@ -88,11 +91,15 @@ public class RustArrayLiteral extends NaryExpression {
 
 				AnalysisState<A> accessedChildState = analysis.smallStepSemantics(startingState, child, this);
 				for (SymbolicExpression childIdentifier : accessedChildState.getExecutionExpressions())
-					for (SymbolicExpression exprParam : params[i])
-						tmp = tmp.lub(analysis.assign(startingState, childIdentifier,
-								RustTyper.type(RustTyper.typeLiterals(exprParam, element), innerTypeCastTo, analysis,
-										startingState, this),
-								this));
+					for (SymbolicExpression exprParam : params[i]) {
+						// the elements are converted to their type, if known
+						// (e.g., x to u8 in [x, 2u8]), and otherwise they keep
+						// their own (e.g., the ones of [1, 2, 3])
+						SymbolicExpression value = RustTyper.typeLiterals(exprParam, element);
+						if (element.isNumericType())
+							value = RustTyper.type(value, element, analysis, startingState, this);
+						tmp = tmp.lub(analysis.assign(startingState, childIdentifier, value, this));
+					}
 
 				startingState = tmp;
 			}
@@ -129,9 +136,9 @@ public class RustArrayLiteral extends NaryExpression {
 	}
 
 	/**
-	 * Sets the type to which cast the inner type to.
+	 * Sets the declared type of the elements.
 	 * 
-	 * @param innerTypeCastTo the type to cast to
+	 * @param innerTypeCastTo the declared type of the elements
 	 */
 	public void setInnerTypeCastTo(Type innerTypeCastTo) {
 		this.innerTypeCastTo = innerTypeCastTo;

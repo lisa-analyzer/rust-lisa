@@ -11,6 +11,7 @@ import static it.unipr.frontend.RustFrontendUtilities.integerValue;
 import static it.unipr.frontend.RustFrontendUtilities.locationOf;
 import static it.unipr.frontend.RustFrontendUtilities.stringValue;
 
+import it.unipr.cfg.expression.RustNextCall;
 import it.unipr.cfg.expression.RustRangeFullExpression;
 import it.unipr.cfg.expression.RustUnresolvedStaticCall;
 import it.unipr.cfg.expression.RustVariableRef;
@@ -2995,7 +2996,8 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 				Expression[] exprs = new Expression[length];
 				Arrays.fill(exprs, element);
 
-				return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), Untyped.INSTANCE, exprs);
+				RustArrayType type = new RustArrayType(element.getStaticType(), length);
+				return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), type, exprs);
 			}
 
 			return new RustArrayLiteral(currentCfg, locationOf(ctx, filePath), Untyped.INSTANCE, new Expression[0]);
@@ -3211,8 +3213,7 @@ public class RustCodeMemberVisitor extends RustBaseVisitor<Object> {
 	 * @return the call
 	 */
 	private UnresolvedCall nextOf(String iterator, CodeLocation location) {
-		return new UnresolvedCall(currentCfg, location, CallType.INSTANCE, "", "next", RustFrontend.EVALUATION_ORDER,
-				Untyped.INSTANCE, new RustVariableRef(currentCfg, location, iterator, false));
+		return new RustNextCall(currentCfg, location, new RustVariableRef(currentCfg, location, iterator, false));
 	}
 
 	/**
